@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Equ;
 using NzbDrone.Core.ThingiProvider;
 
@@ -7,6 +8,11 @@ namespace NzbDrone.Core.Notifications
     public class NotificationDefinition : ProviderDefinition, IEquatable<NotificationDefinition>
     {
         private static readonly MemberwiseEqualityComparer<NotificationDefinition> Comparer = MemberwiseEqualityComparer<NotificationDefinition>.ByProperties;
+
+        public List<string> HygieneEvents { get; set; } = new();
+
+        [MemberwiseEqualityIgnore]
+        public bool SupportsOnHygiene { get; set; }
 
         public bool OnGrab { get; set; }
         public bool OnDownload { get; set; }
@@ -75,7 +81,7 @@ namespace NzbDrone.Core.Notifications
         public bool SupportsOnTrackRetag { get; set; }
 
         [MemberwiseEqualityIgnore]
-        public override bool Enable => OnGrab || OnDownload || (OnDownload && OnUpgrade) || OnRename || OnMovieAdded || OnMovieDelete || OnMovieFileDelete || (OnMovieFileDelete && OnMovieFileDeleteForUpgrade) || OnHealthIssue || OnHealthRestored || OnApplicationUpdate || OnManualInteractionRequired || OnImportComplete || OnAlbumDelete || OnDownloadFailure || OnTrackRetag;
+        public override bool Enable => HygieneEvents?.Count > 0 || OnGrab || OnDownload || (OnDownload && OnUpgrade) || OnRename || OnMovieAdded || OnMovieDelete || OnMovieFileDelete || (OnMovieFileDelete && OnMovieFileDeleteForUpgrade) || OnHealthIssue || OnHealthRestored || OnApplicationUpdate || OnManualInteractionRequired || OnImportComplete || OnAlbumDelete || OnDownloadFailure || OnTrackRetag;
 
         public bool Equals(NotificationDefinition other)
         {

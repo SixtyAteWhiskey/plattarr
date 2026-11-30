@@ -13,6 +13,9 @@ import styles from './Hygiene.css';
 
 export interface HygieneRule {
   id: number;
+  name: string;
+  priority: number;
+  appliesTo: string;
   reasonCode: string;
   mediaKind: number;
   downloadClientId: number;
@@ -112,6 +115,23 @@ function HygieneRuleEditor({
     setError(undefined);
     onEdit(rule.id);
   }, [rule, onEdit]);
+
+  const handleIdentityChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      const { name, value } = event.target;
+      setDraft((current) => ({
+        ...current,
+        [name]: name === 'priority' ? Number(value) : value,
+      }));
+    },
+    []
+  );
+  const appliesToLabel =
+    { new: 'New downloads', upgrade: 'Upgrades', all: 'All downloads' }[
+      rule.appliesTo ?? 'all'
+    ] ?? 'All downloads';
+  const supportsDownloadType =
+    draft.mediaKind === 0 || draft.mediaKind === 1 || draft.mediaKind === 2;
 
   const handleEnabledChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -427,10 +447,14 @@ function HygieneRuleEditor({
           >
             <Stack gap="xSmall">
               <Heading id={`hygiene-rule-${draft.id}-heading`} level={3}>
-                {reason || draft.reasonCode}
+                {rule.name || reason || draft.reasonCode}
               </Heading>
               <Text size="small" tone="secondary">
                 {kind || 'Unknown media'} · {client || 'All clients'}
+                {' · '}
+                {reason} · Order {rule.priority ?? 0}
+                {' · '}
+                {appliesToLabel}
               </Text>
             </Stack>
             <Cluster align="center" gap="small">
@@ -467,6 +491,61 @@ function HygieneRuleEditor({
           <form className={styles.ruleEditorForm} onSubmit={handleSave}>
             <section className={styles.ruleGroup}>
               <Heading level={4}>Monitoring</Heading>
+              <div className={styles.ruleFieldGrid}>
+                <label className={styles.formField}>
+                  <span>Rule name</span>
+                  <input
+                    className={styles.formControl}
+                    maxLength={100}
+                    value={draft.name ?? ''}
+                    name="name"
+                    onChange={handleIdentityChange}
+                  />
+                </label>
+                <label className={styles.formField}>
+                  <span>Order (lower runs first)</span>
+                  <input
+                    className={styles.formControl}
+                    type="number"
+                    min={0}
+                    max={10000}
+                    value={draft.priority ?? 0}
+                    name="priority"
+                    onChange={handleIdentityChange}
+                  />
+                </label>
+                {[
+                  'download-stalled',
+                  'download-slow',
+                  'download-unstable',
+                ].includes(draft.reasonCode) ? (
+                  <label className={styles.formField}>
+                    <span>Applies to</span>
+                    <select
+                      className={styles.formControl}
+                      value={draft.appliesTo ?? 'all'}
+                      name="appliesTo"
+                      onChange={handleIdentityChange}
+                    >
+                      <option value="all">All downloads</option>
+                      {supportsDownloadType ? (
+                        <option value="new">
+                          New downloads (no existing files)
+                        </option>
+                      ) : null}
+                      {supportsDownloadType ? (
+                        <option value="upgrade">
+                          Upgrades (every item has a file)
+                        </option>
+                      ) : null}
+                    </select>
+                    <span className={styles.fieldHint}>
+                      Mixed episode packs, Music, and unmatched downloads use
+                      All rules.
+                    </span>
+                  </label>
+                ) : null}
+              </div>
               <label className={styles.checkboxField}>
                 <input
                   id={`hygiene-rule-${draft.id}-enabled`}
@@ -550,6 +629,9 @@ function HygieneRuleEditor({
                       <option value="hold">Hold for manual review</option>
                       <option value="category">
                         Move to post-import category
+                      </option>
+                      <option value="keep">
+                        Keep in client, blocklist and replace
                       </option>
                       <option value="remove">Remove from client</option>
                     </select>
@@ -667,18 +749,19 @@ function HygieneRuleEditor({
                           className={styles.formControl}
                           type="number"
                           min="1"
-                          max="20"
+                          max="5000"
                           value={draft.forceImportMaxTries}
                           onChange={handleForceImportTriesChange}
                         />
                       </label>
                     ) : null}
                     <Text size="small" tone="secondary">
-                      Supports tracked Movie and TV downloads with only the
-                      known ID-match or uncertain-sample reasons. Every file
-                      must match the resolved media and have no other rejection.
-                      A queued import is recorded separately from a confirmed
-                      import.
+                      Supports tracked Movie, TV, and Music downloads. Movie and
+                      TV files may have only the known ID-match or
+                      uncertain-sample reasons; Music files must have no native
+                      rejection. Every file must match the resolved media.
+                      Private torrents also require the Safety setting. A queued
+                      import is recorded separately from a confirmed import.
                     </Text>
                     <label className={styles.formField}>
                       <span>Failed-import reason filter</span>
@@ -980,6 +1063,15 @@ function HygieneRules({ assessments, onChanged }: HygieneRulesProps) {
       try {
         const createdRule = await writeRule('POST', '/hygiene/rule', {
           id: 0,
+          name: '',
+          priority: Math.min(
+            10000,
+            Math.max(
+              0,
+              ...(rulesQuery.data ?? []).map((rule) => rule.priority ?? 0)
+            ) + 10
+          ),
+          appliesTo: 'all',
           reasonCode,
           mediaKind,
           downloadClientId,
@@ -1016,7 +1108,7 @@ function HygieneRules({ assessments, onChanged }: HygieneRulesProps) {
         onChanged();
       } catch {
         setError(
-          'Unable to create this rule. A rule may already exist for this scope.'
+          'Unable to create this rule. Check the scope and thresholds, then try again.'
         );
       } finally {
         setIsSaving(false);
@@ -1068,8 +1160,12 @@ function HygieneRules({ assessments, onChanged }: HygieneRulesProps) {
             <div className={styles.ruleAdvanced}>
               <Text size="small" tone="secondary">
                 Each rule matches a problem, media type, and download client.
-                Stalled and slow signals come from qBittorrent. Failed downloads
-                are blocklisted when cleanup acts.
+                Specific media, client, and privacy scopes take precedence.
+                Within the same scope, the first enabled rule matching the
+                completion range and download type wins. Lower order numbers run
+                first; ties use the oldest rule. Rules with other scopes do not
+                bypass a scoped hold. Failed downloads are blocklisted when
+                cleanup acts.
               </Text>
             </div>
           </details>

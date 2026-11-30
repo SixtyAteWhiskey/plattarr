@@ -165,7 +165,7 @@ jobs:
             PLATTARR_VERSION=10.0.0.${{ github.run_number }}
           cache-from: type=gha,scope=pr-${{ matrix.arch }}
 
-      - name: Repeat cover resizes in one Alpine process
+      - name: Verify Alpine file identity and repeated cover resizes
         run: docker run --rm --entrypoint /app/bin/CoverSmoke plattarr:cover-smoke-${{ matrix.arch }}
 
       - name: Prepare base image source for size comparison
@@ -235,6 +235,9 @@ jobs:
       - name: Verify native cover resizing on Windows
         run: dotnet test src/NzbDrone.Core.Test/Radarr.Core.Test.csproj -c Release --no-restore -p:RunAnalyzers=false -p:TreatWarningsAsErrors=false --filter FullyQualifiedName~ImageResizerFixture
 
+      - name: Verify native hardlink identity on Windows
+        run: dotnet test src/NzbDrone.Windows.Test/Radarr.Windows.Test.csproj -c Release -p:RunAnalyzers=false -p:TreatWarningsAsErrors=false --filter FullyQualifiedName~file_link_information_identifies_hardlinks_without_following_symlinks
+
   macos-cover-resize:
     if: github.event_name == 'pull_request'
     runs-on: macos-15-intel
@@ -253,6 +256,9 @@ jobs:
 
       - name: Verify native cover resizing on macOS
         run: dotnet test src/NzbDrone.Core.Test/Radarr.Core.Test.csproj -c Release --no-restore -p:RunAnalyzers=false -p:TreatWarningsAsErrors=false --filter FullyQualifiedName~ImageResizerFixture
+
+      - name: Verify native hardlink identity on macOS
+        run: dotnet test src/NzbDrone.Mono.Test/Radarr.Mono.Test.csproj -c Release -p:RunAnalyzers=false -p:TreatWarningsAsErrors=false --filter FullyQualifiedName~file_link_information_identifies_hardlinks_without_following_symlinks
 
   publish:
     if: github.event_name != 'pull_request'

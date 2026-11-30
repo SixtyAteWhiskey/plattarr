@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import FormGroup from 'Components/Form/FormGroup';
 import FormInputGroup from 'Components/Form/FormInputGroup';
 import FormLabel from 'Components/Form/FormLabel';
@@ -49,6 +49,7 @@ function ProviderFieldFormGroup<T>({
   onChange,
   ...otherProps
 }: ProviderFieldFormGroupProps<T>) {
+  const inputId = useId();
   const type = useMemo(() => {
     switch (providerType) {
       case 'captcha':
@@ -111,11 +112,12 @@ function ProviderFieldFormGroup<T>({
 
   return (
     <FormGroup advancedSettings={advancedSettings} isAdvanced={advanced}>
-      <FormLabel>{label}</FormLabel>
+      <FormLabel name={inputId}>{label}</FormLabel>
 
       <FormInputGroup
         type={type}
         name={name}
+        id={inputId}
         helpText={helpText}
         helpTextWarning={helpTextWarning}
         helpLink={helpLink}

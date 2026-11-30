@@ -26,6 +26,7 @@ namespace NzbDrone.Core.Tv
         {
             return new Dictionary<string, int>
             {
+                [typeof(ProactiveTvUpgradeCommand).FullName] = config.ProactiveTvUpgradeIntervalMinutes,
                 [typeof(ProactiveTvSearchCommand).FullName] = config.ProactiveTvSearchIntervalMinutes
             };
         }
@@ -35,6 +36,11 @@ namespace NzbDrone.Core.Tv
         // mapping update every three hours and the series refresh every twelve.
         public IEnumerable<ScheduledTask> ScheduledTasks => new[]
         {
+            new ScheduledTask
+            {
+                Interval = 60,
+                TypeName = typeof(ProactiveTvUpgradeCommand).FullName
+            },
             new ScheduledTask
             {
                 Interval = 60,

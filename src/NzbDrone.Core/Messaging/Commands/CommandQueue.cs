@@ -10,10 +10,17 @@ namespace NzbDrone.Core.Messaging.Commands
     {
         private readonly object _mutex = new object();
         private readonly List<CommandModel> _items;
+        private readonly Dictionary<int, DateTime> _lastReplacement = new();
 
-        public CommandQueue()
+        private readonly Dictionary<int, DateTime> _lastProactive = new();
+        private readonly Func<bool> _automaticSearchAllowed;
+        private readonly Func<bool> _roundRobin;
+
+        public CommandQueue(Func<bool> automaticSearchAllowed = null, Func<bool> roundRobin = null)
         {
             _items = new List<CommandModel>();
+            _automaticSearchAllowed = automaticSearchAllowed ?? (() => true);
+            _roundRobin = roundRobin ?? (() => true);
         }
 
         public int Count => _items.Count;
@@ -51,7 +58,7 @@ namespace NzbDrone.Core.Messaging.Commands
 
             lock (_mutex)
             {
-                rval = _items;
+                rval = new List<CommandModel>(_items);
             }
 
             return rval;
@@ -114,6 +121,10 @@ namespace NzbDrone.Core.Messaging.Commands
             {
                 CommandModel command = null;
 
+                // Connectivity checks may wait on the network. Keep queue reads, new
+                // commands, and cancellation responsive while the check is in flight.
+                var automaticSearchAllowed = _automaticSearchAllowed();
+
                 lock (_mutex)
                 {
                     if (cancellationToken.IsCancellationRequested)
@@ -121,9 +132,9 @@ namespace NzbDrone.Core.Messaging.Commands
                         break;
                     }
 
-                    if (!TryGet(out command))
+                    if (!TryGet(out command, automaticSearchAllowed))
                     {
-                        Monitor.Wait(_mutex);
+                        Monitor.Wait(_mutex, TimeSpan.FromSeconds(30));
                         continue;
                     }
                 }
@@ -146,6 +157,11 @@ namespace NzbDrone.Core.Messaging.Commands
 
         public bool TryGet(out CommandModel item)
         {
+            return TryGet(out item, _automaticSearchAllowed());
+        }
+
+        private bool TryGet(out CommandModel item, bool automaticSearchAllowed)
+        {
             var rval = true;
             item = default(CommandModel);
 
@@ -165,6 +181,10 @@ namespace NzbDrone.Core.Messaging.Commands
                         .ToList();
 
                     var queuedCommands = _items.Where(c => c.Status == CommandStatus.Queued);
+                    if (!automaticSearchAllowed)
+                    {
+                        queuedCommands = queuedCommands.Where(command => !command.Body.IsReplacementSearch && !command.Body.IsProactiveSearch);
+                    }
 
                     if (startedCommands.Any(x => x.Body.RequiresDiskAccess))
                     {
@@ -181,9 +201,41 @@ namespace NzbDrone.Core.Messaging.Commands
                         queuedCommands = queuedCommands.Where(c => !c.Body.IsExclusive);
                     }
 
-                    var localItem = queuedCommands.OrderByDescending(c => c.Priority)
-                        .ThenBy(c => c.QueuedAt)
+                    var replacementPending = _items.Any(command => command.Body.IsReplacementSearch &&
+                        command.Status is CommandStatus.Queued or CommandStatus.Started);
+                    var searchRunning = startedCommands.Any(command => command.Body.IsReplacementSearch || command.Body.IsProactiveSearch);
+                    if (replacementPending || searchRunning)
+                    {
+                        queuedCommands = queuedCommands.Where(command => !command.Body.IsProactiveSearch);
+                    }
+
+                    if (searchRunning)
+                    {
+                        queuedCommands = queuedCommands.Where(command => !command.Body.IsReplacementSearch);
+                    }
+
+                    // Replacements share the durable native queue and take priority over every
+                    // proactive schedule. Rotate media kinds instead of draining one backlog first.
+                    var localItem = queuedCommands.OrderByDescending(command => command.Priority)
+                        .ThenBy(command => command.QueuedAt)
                         .FirstOrDefault();
+                    if (localItem?.Body.IsReplacementSearch == true)
+                    {
+                        var priority = localItem.Priority;
+                        localItem = queuedCommands.Where(command => command.Body.IsReplacementSearch && command.Priority == priority)
+                            .OrderBy(command => _lastReplacement.GetValueOrDefault(command.Body.ReplacementMediaKind, DateTime.MinValue))
+                            .ThenBy(command => command.QueuedAt)
+                            .First();
+                    }
+
+                    if (localItem?.Body.IsProactiveSearch == true && _roundRobin())
+                    {
+                        var priority = localItem.Priority;
+                        localItem = queuedCommands.Where(command => command.Body.IsProactiveSearch && command.Priority == priority)
+                            .OrderBy(command => _lastProactive.GetValueOrDefault(command.Body.ProactiveMediaKind, DateTime.MinValue))
+                            .ThenBy(command => command.QueuedAt)
+                            .First();
+                    }
 
                     // Nothing queued that meets the requirements
                     if (localItem == null)
@@ -209,6 +261,15 @@ namespace NzbDrone.Core.Messaging.Commands
                     {
                         localItem.StartedAt = DateTime.UtcNow;
                         localItem.Status = CommandStatus.Started;
+                        if (localItem.Body.IsReplacementSearch)
+                        {
+                            _lastReplacement[localItem.Body.ReplacementMediaKind] = localItem.StartedAt.Value;
+                        }
+
+                        if (localItem.Body.IsProactiveSearch)
+                        {
+                            _lastProactive[localItem.Body.ProactiveMediaKind] = localItem.StartedAt.Value;
+                        }
 
                         item = localItem;
                     }

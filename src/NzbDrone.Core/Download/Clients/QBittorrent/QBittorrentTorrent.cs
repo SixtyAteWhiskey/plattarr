@@ -26,6 +26,12 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
         public string Tags { get; set; }
         public string Tracker { get; set; }
 
+        [JsonProperty("private")]
+        public bool? IsPrivate { get; set; }
+
+        [JsonProperty("num_complete")]
+        public int? Seeders { get; set; }
+
         [JsonProperty(PropertyName = "save_path")]
         public string SavePath { get; set; } // Torrent save path
 
@@ -50,15 +56,28 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
         public long LastActivity { get; set; }
     }
 
+    public class QBittorrentTracker
+    {
+        public string Url { get; set; }
+        public int Status { get; set; }
+        public string Msg { get; set; }
+    }
+
     public class QBittorrentTorrentProperties
     {
+        [JsonProperty("is_private")]
+        public bool? IsPrivate { get; set; }
+
+        [JsonProperty("private")]
+        public bool? Private { get; set; }
+
         public string Hash { get; set; } // Torrent hash
 
         [JsonProperty(PropertyName = "save_path")]
         public string SavePath { get; set; }
 
         [JsonProperty(PropertyName = "seeding_time")]
-        public long SeedingTime { get; set; } // Torrent seeding time (in seconds)
+        public long? SeedingTime { get; set; } // Torrent seeding time (in seconds)
     }
 
     public class QBittorrentTorrentFile

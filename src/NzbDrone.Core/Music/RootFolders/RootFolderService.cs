@@ -9,6 +9,7 @@ using NzbDrone.Common.Cache;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Messaging.Commands;
+using NzbDrone.Core.Modules;
 using NzbDrone.Core.Music.MediaFiles;
 using NzbDrone.Core.Music.MediaFiles.Commands;
 
@@ -27,8 +28,10 @@ namespace NzbDrone.Core.Music.RootFolders
         string GetBestRootFolderPath(string path);
     }
 
-    public class RootFolderService : IRootFolderService
+    public class RootFolderService : IRootFolderService, ILibraryRootSource
     {
+        public IEnumerable<string> GetLibraryRoots() => All().Select(folder => folder.Path);
+
         private readonly IRootFolderRepository _rootFolderRepository;
         private readonly IDiskProvider _diskProvider;
         private readonly IManageCommandQueue _commandQueueManager;

@@ -5,6 +5,7 @@ using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.History;
 using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.Hygiene;
@@ -41,11 +42,18 @@ namespace NzbDrone.Core.Test.QueueTests
         private List<HygieneImportRescue> _records;
         private HygieneImportRescueService _service;
         private HygieneRule _rule;
+        private Mock<IHygieneConnectivityService> _connectivity;
+        private Mock<IDownloadClient> _client;
 
         [SetUp]
         public void SetUp()
         {
             _config = new Mock<IConfigService>();
+            _connectivity = new Mock<IHygieneConnectivityService>();
+            _client = new Mock<IDownloadClient>();
+            _client.Setup(x => x.GetItems()).Returns(new[] { new DownloadClientItem { DownloadId = "hash" }, new DownloadClientItem { DownloadId = "tv-hash" } });
+            var clients = new Mock<IProvideDownloadClient>();
+            clients.Setup(x => x.Get(4)).Returns(_client.Object);
             _rules = new Mock<IHygieneRuleService>();
             _rescues = new Mock<IHygieneImportRescueRepository>();
             _movieImport = new Mock<MovieManualImport>();
@@ -98,6 +106,9 @@ namespace NzbDrone.Core.Test.QueueTests
                 },
                 _commands.Object,
                 _grabHistory.Object,
+                _connectivity.Object,
+                clients.Object,
+                new Mock<IHygieneEventService>().Object,
                 NLog.LogManager.GetCurrentClassLogger());
         }
 
@@ -392,6 +403,42 @@ namespace NzbDrone.Core.Test.QueueTests
                 It.IsAny<CommandPriority>(),
                 It.IsAny<CommandTrigger>()),
                 Times.Once);
+        }
+
+        [Test]
+        public void connectivity_loss_after_settling_does_not_spend_an_import_attempt()
+        {
+            var item = Item();
+            _service.Process(new[] { item });
+            _connectivity.Setup(x => x.IsUnavailable(true)).Returns(true);
+            _service.Process(new[] { item });
+            _records.Single().Attempts.Should().Be(0);
+            item.HygieneImportRescueStatus.Should().Be("waiting-for-client");
+            _commands.Verify(x => x.Push(It.IsAny<ManualImportCommand>(), It.IsAny<CommandPriority>(), It.IsAny<CommandTrigger>()), Times.Never);
+        }
+
+        [TestCase(false, false)]
+        [TestCase(true, true)]
+        public void private_import_rescue_requires_explicit_opt_in(bool enabled, bool requested)
+        {
+            var item = Item();
+            item.Protocol = DownloadProtocol.Torrent;
+            item.RemoteRelease.Release.IndexerPrivacy = IndexerPrivacy.Private;
+            _config.SetupGet(x => x.HygieneImportRescuePrivateEnabled).Returns(enabled);
+            _service.Process(new[] { item });
+            _service.Process(new[] { item });
+            _commands.Verify(x => x.Push(It.IsAny<ManualImportCommand>(), It.IsAny<CommandPriority>(), It.IsAny<CommandTrigger>()), requested ? Times.Once : Times.Never);
+        }
+
+        [Test]
+        public void disappeared_client_job_cannot_be_force_imported()
+        {
+            var item = Item();
+            _service.Process(new[] { item });
+            _client.Setup(x => x.GetItems()).Returns(Array.Empty<DownloadClientItem>());
+            _service.Process(new[] { item });
+            _records.Single().Attempts.Should().Be(0);
+            _commands.Verify(x => x.Push(It.IsAny<ManualImportCommand>(), It.IsAny<CommandPriority>(), It.IsAny<CommandTrigger>()), Times.Never);
         }
 
         private static QueueItem Item()

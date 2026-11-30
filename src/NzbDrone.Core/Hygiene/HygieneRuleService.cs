@@ -39,7 +39,7 @@ namespace NzbDrone.Core.Hygiene
 
         public List<HygieneRule> All()
         {
-            return _repository.All().ToList();
+            return _repository.All().OrderBy(rule => rule.Priority).ThenBy(rule => rule.Id).ToList();
         }
 
         public HygieneRule Find(int id)
@@ -54,11 +54,17 @@ namespace NzbDrone.Core.Hygiene
                 rule.FailedImportPatternMode ??= "all";
                 rule.PrivateTorrentAction ??= "hold";
                 rule.TorrentPrivacyScope ??= "all";
+                rule.AppliesTo ??= "all";
+                rule.Name = rule.Name?.Trim() ?? string.Empty;
             }
 
             if (rule == null || !SupportedReasons.Contains(rule.ReasonCode) ||
                 (rule.MediaKind != 0 && !Enum.IsDefined((MediaKind)rule.MediaKind)) ||
                 rule.DownloadClientId < 0 || rule.StrikeLimit < 3 || rule.StrikeLimit > 100 ||
+                rule.Name.Length > 100 || rule.Priority < 0 || rule.Priority > 10000 ||
+                rule.AppliesTo is not ("all" or "new" or "upgrade") ||
+                (rule.AppliesTo != "all" && (rule.MediaKind == (int)MediaKind.Music ||
+                 rule.ReasonCode is not ("download-stalled" or "download-slow" or "download-unstable"))) ||
                 rule.StrikeIntervalMinutes < 1 || rule.StrikeIntervalMinutes > 1440 ||
                 (rule.ReasonCode == "download-slow" &&
                  (rule.MinimumDownloadRateKiBps < 0 || rule.MinimumDownloadRateKiBps > 1048576 ||
@@ -73,14 +79,14 @@ namespace NzbDrone.Core.Hygiene
                 (rule.ReasonCode != "import-blocked" &&
                  (rule.FailedImportPatternMode is not (null or "all") || !string.IsNullOrWhiteSpace(rule.FailedImportPatterns))) ||
                 (rule.FailedImportPatternMode is "include" or "exclude" && string.IsNullOrWhiteSpace(rule.FailedImportPatterns)) ||
-                rule.PrivateTorrentAction is not ("hold" or "remove" or "category") ||
+                rule.PrivateTorrentAction is not ("hold" or "remove" or "category" or "keep") ||
                 rule.TorrentPrivacyScope is not ("all" or "public" or "private") ||
                 (rule.ReasonCode is not ("download-stalled" or "download-slow" or "download-unstable") &&
                  rule.TorrentPrivacyScope != "all") ||
                 rule.MinimumProgressToResetBytes < 0 ||
                 (rule.ReasonCode is not ("download-stalled" or "download-slow") &&
                  rule.MinimumProgressToResetBytes != 0) ||
-                rule.ForceImportMaxTries < 1 || rule.ForceImportMaxTries > 20 ||
+                rule.ForceImportMaxTries < 1 || rule.ForceImportMaxTries > 5000 ||
                 (rule.ReasonCode != "import-blocked" && rule.ForceImportEnabled))
             {
                 throw new ArgumentException("Invalid Hygiene rule scope, reason, or strike threshold.");
@@ -89,7 +95,8 @@ namespace NzbDrone.Core.Hygiene
             var isNewRule = rule.Id == 0;
             var existingRule = isNewRule ? null : _repository.Find(rule.Id);
 
-            if (_repository.All().Any(x => x.Id != rule.Id && x.ReasonCode == rule.ReasonCode &&
+            if (rule.ReasonCode is not ("download-stalled" or "download-slow" or "download-unstable") &&
+                _repository.All().Any(x => x.Id != rule.Id && x.ReasonCode == rule.ReasonCode &&
                                            x.MediaKind == rule.MediaKind && x.DownloadClientId == rule.DownloadClientId &&
                                            x.TorrentPrivacyScope == rule.TorrentPrivacyScope))
             {

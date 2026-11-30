@@ -168,7 +168,10 @@ namespace NzbDrone.Core.Test.Upstream
         [TestCase("qbittorrent", true)]
         [TestCase("Sabnzbd", true)]
         [TestCase("NzbVortex", false)]
-        [TestCase("Transmission", false)]
+        [TestCase("Transmission", true)]
+        [TestCase("Deluge", true)]
+        [TestCase("RTorrent", true)]
+        [TestCase("UTorrent", true)]
         [TestCase("", false)]
         public void should_handle_only_the_clients_this_build_has(string implementation, bool expected)
         {
@@ -178,7 +181,7 @@ namespace NzbDrone.Core.Test.Upstream
         [Test]
         public void should_refuse_to_convert_a_client_it_does_not_handle()
         {
-            Action convert = () => DownloadClientSettingsConverter.Convert("Transmission", QBittorrent);
+            Action convert = () => DownloadClientSettingsConverter.Convert("NzbVortex", QBittorrent);
 
             convert.Should().Throw<ArgumentException>();
         }

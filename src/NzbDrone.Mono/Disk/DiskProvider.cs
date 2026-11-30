@@ -413,6 +413,21 @@ namespace NzbDrone.Mono.Disk
             return Syscall.rename(source, destination) == 0;
         }
 
+        public override FileLinkInfo GetFileLinkInfo(string path)
+        {
+            if (Syscall.lstat(path, out var info) != 0)
+            {
+                throw new IOException("Unable to read file link information.");
+            }
+
+            if ((info.st_mode & FilePermissions.S_IFMT) != FilePermissions.S_IFREG)
+            {
+                return null;
+            }
+
+            return new FileLinkInfo { Volume = info.st_dev.ToString("X"), FileId = info.st_ino.ToString("X"), LinkCount = info.st_nlink };
+        }
+
         public override bool TryCreateHardLink(string source, string destination)
         {
             try

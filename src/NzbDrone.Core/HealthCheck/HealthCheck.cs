@@ -125,5 +125,6 @@ namespace NzbDrone.Core.HealthCheck
         UpdateUiNotWritable,
         DownloadClientConnectionDisconnected,
         DownloadClientConnectionStatusUnavailable,
+        HygieneInternetUnavailable,
     }
 }

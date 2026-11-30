@@ -66,7 +66,7 @@ namespace NzbDrone.Core.Test.QueueTests
             var contentDecisions = new Mock<IHygieneContentDecisionService>();
             contentDecisions.Setup(x => x.Evaluate(It.IsAny<IEnumerable<NzbDrone.Core.Queue.Queue>>()))
                 .Returns(new List<HygieneContentAssessment>());
-            var strikes = new HygieneQueueStrikeService(states, ruleService, evaluator);
+            var strikes = new HygieneQueueStrikeService(states, ruleService, evaluator, Mocker.GetMock<IHygieneErrorRecoveryService>().Object, Mocker.GetMock<IHygieneEventService>().Object);
             var actionService = new HygieneQueueActionService(
                 decisions,
                 contentDecisions.Object,
@@ -77,6 +77,8 @@ namespace NzbDrone.Core.Test.QueueTests
                 Mocker.GetMock<IFailedDownloadService>().Object,
                 Mocker.GetMock<NzbDrone.Core.Messaging.Commands.IManageCommandQueue>().Object,
                 downloadHistory,
+                Mocker.GetMock<IHygieneConnectivityService>().Object,
+                Mocker.GetMock<IHygieneEventService>().Object,
                 TestLogger);
             var timedStrikes = new TimedStrikes(strikes);
             var timedActions = new TimedActions(actionService);
@@ -85,6 +87,8 @@ namespace NzbDrone.Core.Test.QueueTests
                 timedStrikes,
                 timedActions,
                 Mocker.GetMock<IHygieneImportRescueService>().Object,
+                Mocker.GetMock<IHygieneConnectivityService>().Object,
+                Mocker.GetMock<IHygieneQueueMetadataService>().Object,
                 TestLogger);
             var downloads = Enumerable.Range(0, QueueSize).Select(i => new TrackedDownload
             {

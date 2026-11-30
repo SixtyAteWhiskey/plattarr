@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/NzbDrone.Core/Radarr.Core.csproj" />
+    <ProjectReference Include="../../src/NzbDrone.Mono/Radarr.Mono.csproj" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.154.0" />
   </ItemGroup>
 </Project>

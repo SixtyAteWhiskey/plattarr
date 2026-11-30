@@ -11,6 +11,8 @@ namespace NzbDrone.Core.Queue
 {
     public class Queue : ModelBase
     {
+        public Queue Snapshot() => (Queue)MemberwiseClone();
+
         public List<Language> Languages { get; set; }
         public QualityModel Quality { get; set; }
         public decimal Size { get; set; }
@@ -21,6 +23,10 @@ namespace NzbDrone.Core.Queue
         public bool DownloadClientDownloadingMetadata { get; set; }
         public bool DownloadClientAlternateSpeedActive { get; set; }
         public bool DownloadClientNetworkUnavailable { get; set; }
+        public bool DownloadClientErrored { get; set; }
+        public bool HygieneStruckOnLastObservation { get; set; }
+        public bool? HygieneIsPrivate { get; set; }
+        public bool HygieneInternetUnavailable { get; set; }
         public bool DownloadClientCanBeRemoved { get; set; }
         public TimeSpan? TimeLeft { get; set; }
         public DateTime? EstimatedCompletionTime { get; set; }

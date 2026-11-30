@@ -23,6 +23,8 @@ namespace NzbDrone.Core.Queue
         private readonly NzbDrone.Core.Hygiene.IHygieneQueueStrikeService _hygieneQueueStrikeService;
         private readonly NzbDrone.Core.Hygiene.IHygieneQueueActionService _hygieneQueueActionService;
         private readonly NzbDrone.Core.Hygiene.IHygieneImportRescueService _hygieneImportRescueService;
+        private readonly NzbDrone.Core.Hygiene.IHygieneConnectivityService _connectivity;
+        private readonly NzbDrone.Core.Hygiene.IHygieneQueueMetadataService _hygieneMetadata;
         private readonly Logger _logger;
         private static List<Queue> _queue = new();
 
@@ -31,6 +33,8 @@ namespace NzbDrone.Core.Queue
             NzbDrone.Core.Hygiene.IHygieneQueueStrikeService hygieneQueueStrikeService,
             NzbDrone.Core.Hygiene.IHygieneQueueActionService hygieneQueueActionService,
             NzbDrone.Core.Hygiene.IHygieneImportRescueService hygieneImportRescueService,
+            NzbDrone.Core.Hygiene.IHygieneConnectivityService connectivity,
+            NzbDrone.Core.Hygiene.IHygieneQueueMetadataService hygieneMetadata,
             Logger logger)
         {
             _eventAggregator = eventAggregator;
@@ -38,6 +42,8 @@ namespace NzbDrone.Core.Queue
             _hygieneQueueActionService = hygieneQueueActionService;
             _hygieneImportRescueService = hygieneImportRescueService;
             _logger = logger;
+            _connectivity = connectivity;
+            _hygieneMetadata = hygieneMetadata;
         }
 
         public List<Queue> GetQueue()
@@ -71,6 +77,7 @@ namespace NzbDrone.Core.Queue
                 DownloadClientDownloadingMetadata = trackedDownload.DownloadItem.DownloadClientDownloadingMetadata,
                 DownloadClientAlternateSpeedActive = trackedDownload.DownloadItem.DownloadClientAlternateSpeedActive,
                 DownloadClientNetworkUnavailable = trackedDownload.DownloadItem.DownloadClientNetworkUnavailable,
+                DownloadClientErrored = trackedDownload.DownloadItem.DownloadClientErrored,
                 DownloadClientCanBeRemoved = trackedDownload.DownloadItem.CanBeRemoved,
                 TimeLeft = trackedDownload.DownloadItem.RemainingTime,
                 Status = Enum.TryParse(trackedDownload.DownloadItem.Status.ToString(), out QueueStatus outValue) ? outValue : QueueStatus.Unknown,
@@ -111,14 +118,19 @@ namespace NzbDrone.Core.Queue
                 .Select(MapQueue)
                 .ToList();
 
+            var hygieneFailed = false;
             try
             {
+                _hygieneMetadata.Populate(_queue);
+                var unavailable = _connectivity.IsUnavailable();
+                _queue.ForEach(item => item.HygieneInternetUnavailable = unavailable);
+
                 // The refresh before import processing can temporarily turn an
                 // import-blocked item into import-pending. Wait for the processed
                 // snapshot before clearing its strikes.
                 var observed = message.ProcessingComplete ? _queue : _queue.Where(item =>
                     item.TrackedDownloadState is not (TrackedDownloadState.ImportPending or TrackedDownloadState.Importing));
-                if (message.ProcessingComplete)
+                if (message.ProcessingComplete && !unavailable)
                 {
                     _hygieneImportRescueService.Process(_queue);
                 }
@@ -133,7 +145,13 @@ namespace NzbDrone.Core.Queue
             }
             catch (Exception ex)
             {
+                hygieneFailed = true;
                 _logger.Warn(ex, "Unable to update Hygiene queue strikes");
+            }
+
+            if (message.ProcessingComplete)
+            {
+                _eventAggregator.PublishEvent(new NzbDrone.Core.Hygiene.HygieneQueueRunEvent { Failed = hygieneFailed });
             }
 
             _eventAggregator.PublishEvent(new QueueUpdatedEvent());

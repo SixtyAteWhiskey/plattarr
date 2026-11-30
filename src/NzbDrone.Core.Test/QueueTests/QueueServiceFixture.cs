@@ -186,7 +186,7 @@ namespace NzbDrone.Core.Test.QueueTests
             {
                 new() { Id = 3, ReasonCode = "import-blocked", Enabled = true, StrikeLimit = 3, StrikeIntervalMinutes = 2 }
             });
-            var strikes = new HygieneQueueStrikeService(stateRepository.Object, new HygieneRuleService(ruleRepository.Object, NLog.LogManager.GetCurrentClassLogger()), new HygieneQueueEvaluator());
+            var strikes = new HygieneQueueStrikeService(stateRepository.Object, new HygieneRuleService(ruleRepository.Object, NLog.LogManager.GetCurrentClassLogger()), new HygieneQueueEvaluator(), new Mock<IHygieneErrorRecoveryService>().Object, new Mock<IHygieneEventService>().Object);
             Mocker.SetConstant<IHygieneQueueStrikeService>(strikes);
 
             tracked.State = TrackedDownloadState.ImportPending;

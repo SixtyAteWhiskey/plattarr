@@ -11,10 +11,11 @@ multi-architecture container is in production use. See the
 verification requirements. The `develop` image is a moving build; pin the image
 revision recorded in a reviewed release for production.
 
-Hygiene includes queue recovery, content inspection, and paced searches. It does
-not yet cover all Cleanuparr features. See the
-[current capability comparison](docs/hygiene-parity-2026-11-23.md) before
-replacing an existing cleanup service.
+Hygiene combines queue recovery, per-media content protection, search cycles,
+seeding retention, orphan quarantine, and activity reporting. See the
+[current capability comparison](docs/hygiene-parity-2026-11-23.md) for supported
+clients, safeguards, and scheduling differences before replacing an existing
+cleanup service.
 
 ## Run with Docker Compose
 

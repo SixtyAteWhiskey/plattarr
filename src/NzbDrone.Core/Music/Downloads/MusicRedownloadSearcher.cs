@@ -38,7 +38,7 @@ namespace NzbDrone.Core.Music.Downloads
             {
                 _logger.Debug("Failed download only contains one album, searching again");
 
-                return _commandQueueManager.Push(new AlbumSearchCommand(failure.ItemIds));
+                return QueueReplacement(new AlbumSearchCommand(failure.ItemIds));
             }
 
             var albumsInArtist = _albumService.GetAlbumsByArtist(failure.ParentId);
@@ -47,7 +47,7 @@ namespace NzbDrone.Core.Music.Downloads
             {
                 _logger.Debug("Failed download was entire artist, searching again");
 
-                return _commandQueueManager.Push(new ArtistSearchCommand
+                return QueueReplacement(new ArtistSearchCommand
                 {
                     ArtistId = failure.ParentId
                 });
@@ -55,7 +55,15 @@ namespace NzbDrone.Core.Music.Downloads
 
             _logger.Debug("Failed download contains multiple albums, searching again");
 
-            return _commandQueueManager.Push(new AlbumSearchCommand(failure.ItemIds));
+            return QueueReplacement(new AlbumSearchCommand(failure.ItemIds));
+        }
+
+        private CommandModel QueueReplacement<TCommand>(TCommand command)
+            where TCommand : Command
+        {
+            command.IsReplacementSearch = true;
+            command.ReplacementMediaKind = (int)Kind;
+            return _commandQueueManager.Push(command, CommandPriority.High);
         }
     }
 }

@@ -121,7 +121,7 @@ namespace NzbDrone.Core.Test.Download
             Subject.Search(new DownloadFailedEvent { Kind = MediaKind.Movies, ParentId = 12 });
 
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.Is<MoviesSearchCommand>(m => m.MovieIds.Count == 1 && m.MovieIds[0] == 12)), Times.Once());
+                  .Verify(c => c.Push(It.Is<MoviesSearchCommand>(m => m.IsReplacementSearch && m.ReplacementMediaKind == (int)MediaKind.Movies && m.MovieIds.Count == 1 && m.MovieIds[0] == 12), CommandPriority.High), Times.Once());
         }
 
         [Test]
@@ -130,7 +130,7 @@ namespace NzbDrone.Core.Test.Download
             Subject.Search(new DownloadFailedEvent { Kind = MediaKind.Movies, ParentId = 0 });
 
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.IsAny<MoviesSearchCommand>()), Times.Never());
+                  .Verify(c => c.Push(It.IsAny<MoviesSearchCommand>(), CommandPriority.High), Times.Never());
         }
 
         [Test]

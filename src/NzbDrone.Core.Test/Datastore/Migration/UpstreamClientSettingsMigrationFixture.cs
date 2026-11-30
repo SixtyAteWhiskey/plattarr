@@ -35,6 +35,10 @@ namespace NzbDrone.Core.Test.Datastore.Migration
         [TestCase("QBittorrent", QBittorrentNothingStored)]
         [TestCase("QBittorrent", QBittorrentAlreadyNewShape)]
         [TestCase("Sabnzbd", Sabnzbd)]
+        [TestCase("Deluge", QBittorrentFull)]
+        [TestCase("Transmission", QBittorrentFull)]
+        [TestCase("RTorrent", QBittorrentFull)]
+        [TestCase("UTorrent", QBittorrentFull)]
         public void importer_should_produce_what_the_migration_produces(string implementation, string oldSettings)
         {
             var db = WithMigrationTestDb(m =>

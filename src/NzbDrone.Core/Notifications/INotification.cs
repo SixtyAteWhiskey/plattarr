@@ -20,6 +20,8 @@ namespace NzbDrone.Core.Notifications
         void OnItemDelete(ItemDeleteMessage message);
         void OnDownloadFailure(DownloadFailureMessage message);
         void OnRetag(RetagMessage message);
+        void OnHygiene(HygieneNotificationMessage message);
+        bool SupportsOnHygiene { get; }
         void ProcessQueue();
 
         // The Supports* names are the wire and database names (v3 API, NotificationDefinition columns) and keep Radarr's spelling.

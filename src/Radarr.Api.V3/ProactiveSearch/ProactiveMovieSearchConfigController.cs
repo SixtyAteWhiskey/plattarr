@@ -60,13 +60,16 @@ namespace Radarr.Api.V3.ProactiveSearch
 
             if (!ProactiveSearchPacing.Valid(interval, limit, window))
             {
-                throw new BadRequestException("Interval must be 5–1440 minutes, active download limit 1–100, and recent grab window 1–168 hours.");
+                throw new BadRequestException("Interval must be 5–1440 minutes, active download limit 0–100, and recent grab window 0–168 hours. Zero disables either limit.");
             }
 
-            _config.ProactiveMovieSearchEnabled = resource.Enabled;
-            _config.ProactiveMovieSearchIntervalMinutes = interval;
-            _config.ProactiveMovieActiveDownloadLimit = limit;
-            _config.ProactiveMovieRecentGrabHours = window;
+            _config.SaveConfigDictionary(new Dictionary<string, object>
+            {
+                [nameof(IConfigService.ProactiveMovieSearchEnabled)] = resource.Enabled,
+                [nameof(IConfigService.ProactiveMovieSearchIntervalMinutes)] = interval,
+                [nameof(IConfigService.ProactiveMovieActiveDownloadLimit)] = limit,
+                [nameof(IConfigService.ProactiveMovieRecentGrabHours)] = window
+            });
             return TypedResults.Ok(ToResource());
         }
 

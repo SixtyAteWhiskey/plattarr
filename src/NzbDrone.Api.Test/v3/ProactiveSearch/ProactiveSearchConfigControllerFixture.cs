@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
@@ -18,6 +19,13 @@ namespace NzbDrone.Api.Test.v3.ProactiveSearch
             config.SetupProperty(x => x.ProactiveMovieSearchIntervalMinutes, 60);
             config.SetupProperty(x => x.ProactiveMovieActiveDownloadLimit, 5);
             config.SetupProperty(x => x.ProactiveMovieRecentGrabHours, 24);
+            config.Setup(x => x.SaveConfigDictionary(It.IsAny<Dictionary<string, object>>())).Callback<Dictionary<string, object>>(values =>
+            {
+                foreach (var pair in values)
+                {
+                    typeof(IConfigService).GetProperty(pair.Key).SetValue(config.Object, pair.Value);
+                }
+            });
             var controller = new ProactiveMovieSearchConfigController(config.Object);
 
             var result = controller.Update(1, new ProactiveMovieSearchConfigUpdateResource { Enabled = false }).Value;
@@ -26,6 +34,7 @@ namespace NzbDrone.Api.Test.v3.ProactiveSearch
             result.IntervalMinutes.Should().Be(60);
             result.ActiveDownloadLimit.Should().Be(5);
             result.RecentGrabHours.Should().Be(24);
+            config.Verify(x => x.SaveConfigDictionary(It.Is<Dictionary<string, object>>(values => values.Count == 4)), Times.Once);
         }
 
         [Test]

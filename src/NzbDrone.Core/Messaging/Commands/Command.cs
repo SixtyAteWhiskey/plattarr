@@ -28,6 +28,12 @@ namespace NzbDrone.Core.Messaging.Commands
         public virtual bool IsExclusive => false;
         public virtual bool IsTypeExclusive => false;
         public virtual bool IsLongRunning => false;
+        public virtual bool IsProactiveSearch => false;
+        public virtual int ProactiveMediaKind => 0;
+
+        // Persist with the native command so replacement priority survives a restart.
+        public bool IsReplacementSearch { get; set; }
+        public int ReplacementMediaKind { get; set; }
 
         public string Name { get; private set; }
         public DateTime? LastExecutionTime { get; set; }

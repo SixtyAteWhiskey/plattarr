@@ -54,7 +54,7 @@ namespace NzbDrone.Core.Hygiene
             {
                 QueueId = item.Id,
                 Title = item.Title,
-                Kind = item.RemoteRelease?.Kind,
+                Kind = item.RemoteRelease?.Kind ?? item.Kind,
                 DownloadClient = item.DownloadClient,
                 DownloadClientId = item.DownloadClientId,
                 WouldAct = false
@@ -63,6 +63,10 @@ namespace NzbDrone.Core.Hygiene
             if (item.TrackedDownloadState == TrackedDownloadState.Ignored)
             {
                 Set(assessment, "ignored", "This download is ignored by Plattarr.", "Review it in the download client if needed.", false);
+            }
+            else if (item.HygieneInternetUnavailable)
+            {
+                Set(assessment, "internet-unavailable", "The configured Internet connectivity check failed. Hygiene strikes and actions are paused.", "Review the connectivity URL and network in Hygiene safety settings.", true);
             }
             else if (item.DownloadClientNetworkUnavailable)
             {

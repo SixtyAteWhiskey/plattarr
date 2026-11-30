@@ -9,6 +9,7 @@ using NzbDrone.Common.Cache;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.Modules;
 using NzbDrone.Core.Movies.Organizer;
 
 namespace NzbDrone.Core.Movies.RootFolders
@@ -23,8 +24,10 @@ namespace NzbDrone.Core.Movies.RootFolders
         string GetBestRootFolderPath(string path, List<RootFolder> rootFolders = null);
     }
 
-    public class RootFolderService : IRootFolderService
+    public class RootFolderService : IRootFolderService, ILibraryRootSource
     {
+        public IEnumerable<string> GetLibraryRoots() => All().Select(folder => folder.Path);
+
         private readonly IRootFolderRepository _rootFolderRepository;
         private readonly IDiskProvider _diskProvider;
         private readonly IMovieRepository _movieRepository;

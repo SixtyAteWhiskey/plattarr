@@ -289,6 +289,10 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
             }
         }
 
+        public void SetStopped(string hash, bool stopped, QBittorrentSettings settings) => throw new NotSupportedException();
+        public void AddTags(string hash, string tags, QBittorrentSettings settings) => throw new NotSupportedException();
+        public List<QBittorrentTracker> GetTrackers(string hash, QBittorrentSettings settings) => throw new NotSupportedException();
+
         public void SetForceStart(string hash, bool enabled, QBittorrentSettings settings)
         {
             var request = BuildRequest(settings).Resource("/command/setForceStart")

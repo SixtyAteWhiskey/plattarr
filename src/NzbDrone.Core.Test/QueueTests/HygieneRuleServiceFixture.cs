@@ -107,8 +107,7 @@ namespace NzbDrone.Core.Test.QueueTests
 
             Subject.Upsert(privateRule).Should().BeSameAs(privateRule);
             privateRule.TorrentPrivacyScope = "public";
-            Action duplicate = () => Subject.Upsert(privateRule);
-            duplicate.Should().Throw<ArgumentException>();
+            Subject.Upsert(privateRule).Should().BeSameAs(privateRule);
         }
 
         [Test]

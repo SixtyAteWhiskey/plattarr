@@ -37,6 +37,11 @@ namespace NzbDrone.Core.Tv.Parser.Model
         public override bool IsRecent => Episodes != null && Episodes.Any(e => e.AirDateUtc >= DateTime.UtcNow.Date.AddDays(-14));
 
         [JsonIgnore]
+        public override bool? IsUpgradeDownload => Episodes?.Count > 0 && Episodes.All(episode => episode.Id > 0)
+            ? Episodes.All(episode => episode.HasFile) ? true : Episodes.All(episode => !episode.HasFile) ? false : null
+            : null;
+
+        [JsonIgnore]
         public override QualityModel Quality => ParsedEpisodeInfo?.Quality ?? new QualityModel(Qualities.Quality.Unknown);
 
         [JsonIgnore]

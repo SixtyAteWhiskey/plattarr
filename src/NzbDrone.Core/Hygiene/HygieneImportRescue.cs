@@ -15,6 +15,7 @@ namespace NzbDrone.Core.Hygiene
         public string TargetIds { get; set; }
         public string CandidateFingerprint { get; set; }
         public string Status { get; set; }
+        public bool Notified { get; set; }
         public int Attempts { get; set; }
         public int? CommandId { get; set; }
         public DateTime? RequestedAt { get; set; }
@@ -45,7 +46,7 @@ namespace NzbDrone.Core.Hygiene
 
         public List<HygieneImportRescue> FindPending()
         {
-            return Query(x => x.Status == "requested");
+            return Query(x => x.Status == "requested" || (x.Status == "confirmed" && !x.Notified));
         }
 
         public List<HygieneImportRescue> FindRecent(int limit, int offset)

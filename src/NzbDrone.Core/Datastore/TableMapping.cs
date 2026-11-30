@@ -60,12 +60,14 @@ namespace NzbDrone.Core.Datastore
             }
 
             Mapper.Entity<Config>("Config").RegisterModel();
+            Mapper.Entity<HygieneEventEntry>("HygieneEvents").RegisterModel();
 
             Mapper.Entity<ScheduledTask>("ScheduledTasks").RegisterModel()
                   .Ignore(i => i.Priority);
 
             Mapper.Entity<NotificationDefinition>("Notifications").RegisterModel()
                   .Ignore(x => x.ImplementationName)
+                  .Ignore(i => i.SupportsOnHygiene)
                   .Ignore(i => i.SupportsOnGrab)
                   .Ignore(i => i.SupportsOnDownload)
                   .Ignore(i => i.SupportsOnUpgrade)
@@ -116,6 +118,14 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<HygieneRule>("HygieneRules").RegisterModel();
             Mapper.Entity<HygieneAction>("HygieneActions").RegisterModel();
             Mapper.Entity<HygieneImportRescue>("HygieneImportRescues").RegisterModel();
+            Mapper.Entity<HygieneSeedingRule>("HygieneSeedingRules").RegisterModel();
+            Mapper.Entity<HygieneCleanupClient>("HygieneCleanupClients").RegisterModel();
+            Mapper.Entity<HygieneCleanupAction>("HygieneCleanupActions").RegisterModel();
+            Mapper.Entity<HygieneDeadState>("HygieneDeadStates").RegisterModel();
+            Mapper.Entity<HygieneSearchPolicy>("HygieneSearchPolicies").RegisterModel();
+            Mapper.Entity<HygieneSearchAttempt>("HygieneSearchAttempts").RegisterModel();
+            Mapper.Entity<HygieneSearchCycle>("HygieneSearchCycles").RegisterModel();
+            Mapper.Entity<HygieneSearchItemState>("HygieneSearchItemStates").RegisterModel();
 
             Mapper.Entity<UpdateHistory>("UpdateHistory").RegisterModel();
 

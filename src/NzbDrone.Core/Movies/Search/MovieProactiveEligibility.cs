@@ -16,7 +16,10 @@ namespace NzbDrone.Core.Movies.Search
                                                                 IEnumerable<MovieHistory> failures,
                                                                 DateTime now,
                                                                 IEnumerable<MovieHistory> grabs = null,
-                                                                int recentGrabHours = 24)
+                                                                int recentGrabHours = 24,
+                                                                bool monitoredOnly = true,
+                                                                bool enforceSearchCooldown = true,
+                                                                bool followMovieAvailability = true)
         {
             var queued = queuedMovieIds.ToHashSet();
             var failed = failures.GroupBy(row => row.ParentId)
@@ -24,18 +27,18 @@ namespace NzbDrone.Core.Movies.Search
                 .Select(group => group.Key)
                 .ToHashSet();
             var recentlyGrabbed = (grabs ?? Enumerable.Empty<MovieHistory>())
-                .Where(row => row.Date >= now.AddHours(-recentGrabHours))
+                .Where(row => recentGrabHours > 0 && row.Date >= now.AddHours(-recentGrabHours))
                 .Select(row => row.ParentId).ToHashSet();
 
             return movies.Select(movie => new MovieProactiveEligibility
             {
                 Movie = movie,
-                Reason = !movie.Monitored ? "unmonitored" :
-                    !movie.IsAvailable() ? "unavailable" :
+                Reason = monitoredOnly && !movie.Monitored ? "unmonitored" :
+                    followMovieAvailability && !movie.IsAvailable() ? "unavailable" :
                     queued.Contains(movie.Id) ? "in-queue" :
                     recentlyGrabbed.Contains(movie.Id) ? "grabbed-recently" :
                     failed.Contains(movie.Id) ? "retry-limit" :
-                    movie.LastSearchTime.HasValue && movie.LastSearchTime >= now.AddDays(-1) ? "searched-recently" :
+                    enforceSearchCooldown && movie.LastSearchTime.HasValue && movie.LastSearchTime >= now.AddDays(-1) ? "searched-recently" :
                     "eligible"
             }).ToList();
         }

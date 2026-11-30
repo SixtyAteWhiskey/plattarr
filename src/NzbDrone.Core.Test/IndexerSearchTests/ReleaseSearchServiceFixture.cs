@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
@@ -39,6 +40,40 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
                 .ReturnsAsync(new IndexerPageableQueryResult());
 
             return result;
+        }
+
+        [TestCase(false, 1, 1, 0)]
+        [TestCase(true, 1, 0, 1)]
+        [TestCase(true, 0, 0, 1)]
+        [TestCase(false, 0, 0, 0)]
+        public void automatic_search_audit_distinguishes_empty_success_failure_and_no_request(bool failed, int requests, int successful, int failures)
+        {
+            _mockIndexer.Setup(indexer => indexer.Fetch(It.IsAny<MovieSearchCriteria>())).ReturnsAsync(new IndexerPageableQueryResult
+            {
+                HasError = failed,
+                Queries = Enumerable.Range(0, requests).Select(_ => new IndexerQueryResult()).ToList()
+            });
+            var observed = new SearchExecutionAudit().Observe(() =>
+            {
+                Subject.Search(_mockIndexer.Object, new MovieSearchCriteria { Categories = Array.Empty<int>() }).GetAwaiter().GetResult();
+                return 0;
+            });
+            observed.SuccessfulQueries.Should().Be(successful);
+            observed.FailedQueries.Should().Be(failures);
+        }
+
+        [Test]
+        public void a_query_limit_does_not_count_as_a_successful_empty_search()
+        {
+            Mocker.GetMock<IIndexerLimitService>().Setup(service => service.AtQueryLimit(It.IsAny<IndexerDefinition>())).Returns(true);
+            var observed = new SearchExecutionAudit().Observe(() =>
+            {
+                Subject.Search(_mockIndexer.Object, new MovieSearchCriteria { Categories = Array.Empty<int>() }).GetAwaiter().GetResult();
+                return 0;
+            });
+            observed.SuccessfulQueries.Should().Be(0);
+            observed.FailedQueries.Should().Be(1);
+            _mockIndexer.Verify(indexer => indexer.Fetch(It.IsAny<MovieSearchCriteria>()), Times.Never());
         }
 
         [TestCase("tt0183790", "0183790")]

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using NLog;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.History;
 using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.Indexers;
@@ -49,12 +50,15 @@ namespace NzbDrone.Core.Hygiene
             "Unable to determine if file is a sample"
         };
 
+        private readonly IHygieneEventService _activity;
         private readonly IConfigService _config;
         private readonly IHygieneRuleService _rules;
         private readonly IHygieneImportRescueRepository _rescues;
         private readonly IReadOnlyDictionary<MediaKind, IHygieneImportRescueAdapter> _adapters;
         private readonly IManageCommandQueue _commands;
         private readonly IDownloadHistoryService _grabHistory;
+        private readonly IHygieneConnectivityService _connectivity;
+        private readonly IProvideDownloadClient _clients;
         private readonly Logger _logger;
 
         public HygieneImportRescueService(
@@ -64,6 +68,9 @@ namespace NzbDrone.Core.Hygiene
             IEnumerable<IHygieneImportRescueAdapter> adapters,
             IManageCommandQueue commands,
             IDownloadHistoryService grabHistory,
+            IHygieneConnectivityService connectivity,
+            IProvideDownloadClient clients,
+            IHygieneEventService activity,
             Logger logger)
         {
             _config = config;
@@ -72,7 +79,10 @@ namespace NzbDrone.Core.Hygiene
             _adapters = adapters.ToDictionary(x => x.Kind);
             _commands = commands;
             _grabHistory = grabHistory;
+            _connectivity = connectivity;
+            _clients = clients;
             _logger = logger;
+            _activity = activity;
         }
 
         public List<HygieneImportRescue> Recent(int limit, int offset)
@@ -92,18 +102,17 @@ namespace NzbDrone.Core.Hygiene
             foreach (var item in queue)
             {
                 item.HygieneImportRescueStatus = null;
-                if (item.DownloadClientNetworkUnavailable || item.TrackedDownloadState != TrackedDownloadState.ImportBlocked ||
-                    item.RemoteRelease?.Kind is not (MediaKind.Movies or MediaKind.Tv) ||
+                if (item.HygieneInternetUnavailable || item.DownloadClientNetworkUnavailable || item.TrackedDownloadState != TrackedDownloadState.ImportBlocked ||
+                    item.RemoteRelease?.Kind is not (MediaKind.Movies or MediaKind.Tv or MediaKind.Music) ||
                     item.DownloadClientId <= 0 || string.IsNullOrWhiteSpace(item.DownloadId))
                 {
                     continue;
                 }
 
-                var rule = _rules.Match(rules, "import-blocked", (int)item.RemoteRelease.Kind, item.DownloadClientId);
+                var rule = HygieneRuleSafeguards.MatchForItem(rules, _rules, "import-blocked", (int)item.RemoteRelease.Kind, item);
                 if (rule?.Enabled != true || !rule.ForceImportEnabled ||
                     HygieneRuleSafeguards.Ignored(item, rule.IgnoredDownloads) ||
-                    (item.Protocol == DownloadProtocol.Torrent &&
-                     item.RemoteRelease.Release?.IndexerPrivacy != IndexerPrivacy.Public) ||
+                    PrivateHold(item) ||
                     !HasOnlyRescueReasons(item))
                 {
                     continue;
@@ -128,6 +137,19 @@ namespace NzbDrone.Core.Hygiene
                          queue.All(item => item.DownloadClientId != x.DownloadClientId || item.DownloadId != x.DownloadId)))
             {
                 RefreshRequested(rescue, now);
+                if (rescue.Status == "confirmed" && !rescue.Notified)
+                {
+                    var recorded = _activity.Record(new HygieneEventEntry
+                    {
+                        DeduplicationKey = $"rescue:{rescue.Id}", EventType = "ForceImported",
+                        MediaKind = rescue.MediaKind, ReferenceId = rescue.Id, Reason = "import-confirmed"
+                    });
+                    if (recorded)
+                    {
+                        rescue.Notified = true;
+                        _rescues.SetFields(rescue, item => item.Notified);
+                    }
+                }
             }
         }
 
@@ -198,10 +220,10 @@ namespace NzbDrone.Core.Hygiene
                 return;
             }
 
-            var currentRule = _rules.Match(_rules.All(), "import-blocked", (int)item.RemoteRelease.Kind, item.DownloadClientId);
+            var currentRule = HygieneRuleSafeguards.MatchForItem(_rules.All(), _rules, "import-blocked", (int)item.RemoteRelease.Kind, item);
             if (!_config.HygieneActionsEnabled || currentRule?.Id != rule.Id ||
                 currentRule.Enabled != true || !currentRule.ForceImportEnabled ||
-                HygieneRuleSafeguards.Ignored(item, currentRule.IgnoredDownloads) ||
+                HygieneRuleSafeguards.Ignored(item, currentRule.IgnoredDownloads) || PrivateHold(item) ||
                 rescue?.Attempts >= currentRule.ForceImportMaxTries)
             {
                 return;
@@ -242,6 +264,21 @@ namespace NzbDrone.Core.Hygiene
                     x => x.Status,
                     x => x.UpdatedAt);
                 item.HygieneImportRescueStatus = "settling";
+                return;
+            }
+
+            var client = _clients.Get(item.DownloadClientId);
+            var fresh = client?.GetItems()?.SingleOrDefault(download => string.Equals(download.DownloadId, item.DownloadId, StringComparison.OrdinalIgnoreCase));
+            if (_connectivity.IsUnavailable(true) || fresh == null || fresh.DownloadClientNetworkUnavailable || ImportsAreRunning() ||
+                HygieneRuleSafeguards.Ignored(
+                    new QueueItem
+                {
+                    DownloadId = fresh.DownloadId, DownloadCategory = fresh.Category, DownloadTags = fresh.Tags,
+                    DownloadTracker = fresh.Tracker, DownloadClient = fresh.DownloadClientInfo?.Name
+                },
+                    currentRule.IgnoredDownloads))
+            {
+                item.HygieneImportRescueStatus = "waiting-for-client";
                 return;
             }
 
@@ -348,12 +385,20 @@ namespace NzbDrone.Core.Hygiene
                 adapter.Prepare(item.RemoteRelease, item.DownloadId) : null;
         }
 
+        private bool PrivateHold(QueueItem item)
+        {
+            var privacy = HygieneDownloadIdentity.Privacy(item);
+            return item.Protocol == DownloadProtocol.Torrent &&
+                (privacy == null || (privacy != IndexerPrivacy.Public && !_config.HygieneImportRescuePrivateEnabled));
+        }
+
         private static bool HasOnlyRescueReasons(QueueItem item)
         {
             var reasons = item.StatusMessages?.SelectMany(x => x.Messages ?? new List<string>())
                 .Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
             return reasons is { Count: > 0 } && reasons.All(reason =>
-                RescueReasons.Any(allowed => reason.Contains(allowed, StringComparison.OrdinalIgnoreCase)));
+                RescueReasons.Any(allowed => reason.Contains(allowed, StringComparison.OrdinalIgnoreCase)) ||
+                (item.RemoteRelease?.Kind == MediaKind.Music && reason.Contains("No files found are eligible for import", StringComparison.OrdinalIgnoreCase)));
         }
     }
 }

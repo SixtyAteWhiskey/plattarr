@@ -8,11 +8,23 @@ import useApiQuery from 'Helpers/Hooks/useApiQuery';
 import fetchJson, { apiRoot } from 'Utilities/Fetch/fetchJson';
 import styles from './Hygiene.css';
 
+interface MediaContentPolicy {
+  mediaKind: number;
+  enabled: boolean;
+  patterns: string;
+  patternSource: string;
+  listType: string;
+}
+
 interface ContentConfig {
+  mediaPolicies: MediaContentPolicy[];
   id: number;
   inspectionEnabled: boolean;
   actionsEnabled: boolean;
   deleteSourceFiles: boolean;
+  privateTorrentAction: string;
+  ignoredDownloads: string;
+  processUnmappedEnabled: boolean;
   patterns: string;
   patternSource: string;
   listType: string;
@@ -39,6 +51,113 @@ interface SyncResult {
   status: string;
 }
 
+function MediaPolicyEditor({
+  mediaKind,
+  label,
+  config,
+  onChange,
+}: {
+  mediaKind: number;
+  label: string;
+  config: ContentConfig;
+  onChange: (mediaKind: number, policy?: MediaContentPolicy) => void;
+}) {
+  const policy = config.mediaPolicies?.find(
+    (item) => item.mediaKind === mediaKind
+  );
+  let mode = 'inherit';
+  if (policy) {
+    mode = policy.enabled ? 'custom' : 'disabled';
+  }
+  const handleModeChange = useCallback(
+    (event: React.ChangeEvent<HTMLSelectElement>) => {
+      const next = event.target.value;
+      onChange(
+        mediaKind,
+        next === 'inherit'
+          ? undefined
+          : {
+              mediaKind,
+              enabled: next === 'custom',
+              patterns: policy?.patterns ?? config.patterns,
+              patternSource: policy?.patternSource ?? config.patternSource,
+              listType: policy?.listType ?? config.listType,
+            }
+      );
+    },
+    [mediaKind, policy, config, onChange]
+  );
+  const handleFieldChange = useCallback(
+    (
+      event: React.ChangeEvent<
+        HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+      >
+    ) => {
+      if (policy) {
+        onChange(mediaKind, {
+          ...policy,
+          [event.target.name]: event.target.value,
+        });
+      }
+    },
+    [mediaKind, policy, onChange]
+  );
+  return (
+    <fieldset className={styles.ruleGroup}>
+      <legend>{label}</legend>
+      <label className={styles.formField}>
+        <span>{label} content policy</span>
+        <select
+          className={styles.formControl}
+          value={mode}
+          onChange={handleModeChange}
+        >
+          <option value="inherit">Use shared list</option>
+          <option value="disabled">Disable inspection for {label}</option>
+          <option value="custom">Use a separate list</option>
+        </select>
+      </label>
+      {mode === 'custom' && policy ? (
+        <>
+          <label className={styles.formField}>
+            <span>{label} list type</span>
+            <select
+              className={styles.formControl}
+              value={policy.listType}
+              name="listType"
+              onChange={handleFieldChange}
+            >
+              <option value="blocklist">Block matching files</option>
+              <option value="allowlist">Allow matching files</option>
+            </select>
+          </label>
+          <label className={styles.formField}>
+            <span>{label} patterns (one per line)</span>
+            <textarea
+              className={styles.formControl}
+              value={policy.patterns ?? ''}
+              name="patterns"
+              onChange={handleFieldChange}
+            />
+          </label>
+          <label className={styles.formField}>
+            <span>{label} pattern file path or URL</span>
+            <input
+              className={styles.formControl}
+              value={policy.patternSource ?? ''}
+              name="patternSource"
+              onChange={handleFieldChange}
+            />
+            <span className={styles.fieldHint}>
+              A source overrides this media type's inline patterns.
+            </span>
+          </label>
+        </>
+      ) : null}
+    </fieldset>
+  );
+}
+
 function HygieneContent() {
   const configQuery = useApiQuery<ContentConfig>({
     path: '/hygiene/content/config',
@@ -56,6 +175,42 @@ function HygieneContent() {
       setDraft(configQuery.data);
     }
   }, [configQuery.data]);
+
+  const handleMediaPolicyChange = useCallback(
+    (mediaKind: number, policy?: MediaContentPolicy) => {
+      setDraft((current) =>
+        current
+          ? {
+              ...current,
+              mediaPolicies: [
+                ...(current.mediaPolicies ?? []).filter(
+                  (item) => item.mediaKind !== mediaKind
+                ),
+                ...(policy ? [policy] : []),
+              ],
+            }
+          : current
+      );
+    },
+    []
+  );
+
+  const handlePolicyChange = useCallback(
+    (
+      event: React.ChangeEvent<
+        HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+      >
+    ) => {
+      const { name, value } = event.target;
+      const next =
+        event.target instanceof HTMLInputElement &&
+        event.target.type === 'checkbox'
+          ? event.target.checked
+          : value;
+      setDraft((current) => (current ? { ...current, [name]: next } : current));
+    },
+    []
+  );
 
   const handleEnabledChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -222,9 +377,9 @@ function HygieneContent() {
           Content inspection
         </Heading>
         <Text tone="secondary">
-          Inspect qBittorrent and SABnzbd file lists against file-name patterns.
-          Content actions require both the global Hygiene gate and a separate
-          opt-in.
+          Inspect supported download clients' file lists against file-name
+          patterns. Content actions require both the global Hygiene gate and a
+          separate opt-in.
         </Text>
 
         {configQuery.isError ? (
@@ -264,6 +419,54 @@ function HygieneContent() {
               </span>
             </label>
             <label className={styles.formField}>
+              <span>Private torrents</span>
+              <select
+                className={styles.formControl}
+                name="privateTorrentAction"
+                value={draft.privateTorrentAction}
+                onChange={handlePolicyChange}
+              >
+                <option value="hold">Hold all private-torrent actions</option>
+                <option value="skip-files">
+                  Allow skipping blocked files only
+                </option>
+                <option value="remove">
+                  Allow file skipping and whole-download removal
+                </option>
+              </select>
+            </label>
+            <Text size="small" tone="secondary">
+              Unknown torrent privacy is always held. Removing private torrents
+              can interrupt seeding obligations.
+            </Text>
+            <label className={styles.formField}>
+              <span>
+                Ignored hashes, categories, tags, tracker hosts, or client names
+                (one per line)
+              </span>
+              <textarea
+                className={styles.formControl}
+                name="ignoredDownloads"
+                value={draft.ignoredDownloads ?? ''}
+                onChange={handlePolicyChange}
+              />
+            </label>
+            <label className={styles.checkboxField}>
+              <input
+                className={styles.checkbox}
+                type="checkbox"
+                name="processUnmappedEnabled"
+                checked={draft.processUnmappedEnabled}
+                onChange={handlePolicyChange}
+              />
+              <span>Process queue downloads without a media match</span>
+            </label>
+            <Text size="small" tone="secondary">
+              These jobs can be inspected and removed, but cannot be blocklisted
+              against a media item or searched for a replacement.
+            </Text>
+            <Heading level={3}>Shared content list</Heading>
+            <label className={styles.formField}>
               <span>List type</span>
               <select
                 className={styles.formControl}
@@ -293,6 +496,26 @@ function HygieneContent() {
                 onChange={handlePatternSourceChange}
               />
             </label>
+            <details className={styles.ruleDetails}>
+              <summary>Separate lists for Movies, TV, and Music</summary>
+              <div className={styles.ruleAdvanced}>
+                <Text size="small" tone="secondary">
+                  Each media type uses the shared list unless changed here.
+                  Downloads with no media type use the shared list. The
+                  inspection and automatic-action switches above apply to every
+                  list.
+                </Text>
+                {['Movies', 'TV', 'Music'].map((label, index) => (
+                  <MediaPolicyEditor
+                    key={label}
+                    mediaKind={index + 1}
+                    label={label}
+                    config={draft}
+                    onChange={handleMediaPolicyChange}
+                  />
+                ))}
+              </div>
+            </details>
             <label className={styles.checkboxField}>
               <input
                 className={styles.checkbox}

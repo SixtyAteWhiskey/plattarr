@@ -83,6 +83,8 @@
 .itemDetails {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: $spaceXSmall;
 }
 
@@ -118,4 +120,92 @@
 
 .pacing input {
   width: 100%;
+}
+
+.settingsGrid {
+  display: grid;
+  gap: $spaceMedium;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: $spaceXSmall;
+}
+
+.field input,
+.field select,
+.filter input,
+.filter select {
+  box-sizing: border-box;
+  padding: $spaceSmall;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--surfaceBorderColor);
+  border-radius: 4px;
+  background: var(--inputBackgroundColor);
+  color: inherit;
+  font: inherit;
+}
+
+.toggleField {
+  display: grid;
+  align-items: center;
+  gap: $spaceXSmall $spaceSmall;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.toggleField input {
+  width: 20px;
+  height: 20px;
+}
+
+.toggleField small {
+  grid-column: 1 / -1;
+}
+
+.field small,
+.toggleField small {
+  color: var(--statusText);
+}
+
+.tagChoices {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: $spaceMedium;
+  min-width: 0;
+  max-height: 240px;
+  border: 1px solid var(--surfaceBorderColor);
+  gap: $spaceSmall;
+}
+
+.tagChoices label {
+  display: flex;
+  align-items: center;
+  gap: $spaceSmall;
+}
+
+.advancedSettings {
+  margin-top: $spaceMedium;
+}
+
+.content summary {
+  padding: $spaceSmall 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.viewToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: $spaceSmall;
+}
+
+.viewToggle input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
 }

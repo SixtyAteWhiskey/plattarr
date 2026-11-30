@@ -63,6 +63,50 @@ namespace NzbDrone.Core.Test.QueueTests
         }
 
         [Test]
+        public void media_override_uses_its_own_list_and_leaves_other_media_on_shared_list()
+        {
+            _config.SetupGet(x => x.HygieneContentMediaPolicies).Returns("[{\"mediaKind\":1,\"enabled\":true,\"patterns\":\"*.mkv\",\"listType\":\"allowlist\"}]");
+            _sources.Setup(x => x.Load("*.mkv", "")).Returns("*.mkv");
+            var movie = Item(IndexerPrivacy.Public);
+            var tv = Item(IndexerPrivacy.Public);
+            tv.RemoteRelease = null;
+            tv.Kind = NzbDrone.Core.Modules.MediaKind.Tv;
+            _sources.Setup(x => x.Load(null, null)).Returns("*.txt");
+
+            var result = _service.Evaluate(new[] { movie, tv });
+
+            result[0].BlockedFiles.Should().ContainSingle().Which.Should().Be("Movie/setup.exe");
+            result[0].WouldAct.Should().BeTrue();
+            result[1].BlockedFiles.Should().BeEmpty();
+            result[1].WouldAct.Should().BeFalse();
+        }
+
+        [Test]
+        public void disabled_media_override_does_not_contact_the_download_client()
+        {
+            _config.SetupGet(x => x.HygieneContentMediaPolicies).Returns("[{\"mediaKind\":1,\"enabled\":false}]");
+
+            var result = _service.Evaluate(new[] { Item(IndexerPrivacy.Public) }).Should().ContainSingle().Subject;
+
+            result.Status.Should().Be("inspection-disabled");
+            result.WouldAct.Should().BeFalse();
+            _clients.Verify(x => x.Get(It.IsAny<int>()), Times.Never);
+        }
+
+        [TestCase("invalid-json")]
+        [TestCase("[{\"mediaKind\":1,\"enabled\":false},{\"mediaKind\":1,\"enabled\":false}]")]
+        public void corrupt_or_ambiguous_saved_override_holds_instead_of_falling_back(string policies)
+        {
+            _config.SetupGet(x => x.HygieneContentMediaPolicies).Returns(policies);
+
+            var result = _service.Evaluate(new[] { Item(IndexerPrivacy.Public) }).Should().ContainSingle().Subject;
+
+            result.Status.Should().Be("patterns-unavailable");
+            result.WouldAct.Should().BeFalse();
+            _clients.Verify(x => x.Get(It.IsAny<int>()), Times.Never);
+        }
+
+        [Test]
         public void mixed_public_torrent_is_eligible_to_skip_one_file()
         {
             var assessment = _service.Evaluate(new[] { Item(IndexerPrivacy.Public) }).Should().ContainSingle().Which;
@@ -108,6 +152,37 @@ namespace NzbDrone.Core.Test.QueueTests
             _clients.Verify(x => x.Get(It.IsAny<int>()), Times.Never);
         }
 
+        [TestCase("skip-files", false, true)]
+        [TestCase("skip-files", true, false)]
+        [TestCase("remove", true, true)]
+        public void private_content_policy_separates_file_skipping_from_whole_removal(string policy, bool remove, bool expected)
+        {
+            _config.SetupGet(x => x.HygieneContentPrivateAction).Returns(policy);
+            _config.SetupGet(x => x.HygieneContentDeleteIfAnyFileBlocked).Returns(remove);
+            _service.Evaluate(new[] { Item(IndexerPrivacy.Private) }).Should().ContainSingle().Which.WouldAct.Should().Be(expected);
+        }
+
+        [Test]
+        public void content_ignore_overrides_private_removal_opt_in()
+        {
+            _config.SetupGet(x => x.HygieneContentPrivateAction).Returns("remove");
+            _config.SetupGet(x => x.HygieneContentIgnoredDownloads).Returns("hash");
+            _service.Evaluate(new[] { Item(IndexerPrivacy.Private) }).Should().ContainSingle().Which.WouldAct.Should().BeFalse();
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void unmapped_content_requires_separate_opt_in_and_known_privacy(bool enabled)
+        {
+            var item = Item(IndexerPrivacy.Public);
+            item.RemoteRelease = null;
+            item.HygieneIsPrivate = false;
+            _config.SetupGet(x => x.HygieneProcessUnmappedContentEnabled).Returns(enabled);
+            _service.Evaluate(new[] { item }).Should().ContainSingle().Which.WouldAct.Should().Be(enabled);
+            item.HygieneIsPrivate = null;
+            _service.Evaluate(new[] { item }).Should().ContainSingle().Which.WouldAct.Should().BeFalse();
+        }
+
         private static NzbDrone.Core.Queue.Queue Item(IndexerPrivacy privacy)
         {
             return new NzbDrone.Core.Queue.Queue
@@ -116,7 +191,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 DownloadClientId = 4,
                 DownloadId = "hash",
                 Protocol = DownloadProtocol.Torrent,
-                RemoteRelease = new RemoteMovie { Release = new ReleaseInfo { IndexerPrivacy = privacy } }
+                RemoteRelease = new RemoteMovie { Movie = new NzbDrone.Core.Movies.Movie { Id = 5 }, Release = new ReleaseInfo { IndexerPrivacy = privacy } }
             };
         }
     }

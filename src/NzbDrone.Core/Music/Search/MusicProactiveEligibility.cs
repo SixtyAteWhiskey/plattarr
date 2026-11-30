@@ -17,7 +17,10 @@ namespace NzbDrone.Core.Music.Search
                                                                 IEnumerable<AlbumHistory> failures,
                                                                 DateTime now,
                                                                 IEnumerable<AlbumHistory> grabs = null,
-                                                                int recentGrabHours = 24)
+                                                                int recentGrabHours = 24,
+                                                                bool monitoredOnly = true,
+                                                                bool enforceSearchCooldown = true,
+                                                                bool allowUnknownReleaseDate = false)
         {
             var queued = queuedAlbumIds.ToHashSet();
             var limited = failures.Where(row => row.EventType == AlbumHistoryEventType.DownloadFailed &&
@@ -28,18 +31,18 @@ namespace NzbDrone.Core.Music.Search
                     .Take(DownloadRetryPolicy.FailureLimit).Count() >= DownloadRetryPolicy.FailureLimit)
                 .Select(group => group.Key).ToHashSet();
             var recentlyGrabbed = (grabs ?? Enumerable.Empty<AlbumHistory>())
-                .Where(row => row.Date >= now.AddHours(-recentGrabHours))
+                .Where(row => recentGrabHours > 0 && row.Date >= now.AddHours(-recentGrabHours))
                 .Select(row => row.ItemId).ToHashSet();
 
             return albums.Select(album => new MusicProactiveEligibility
             {
                 Album = album,
-                Reason = !album.Monitored || album.Artist?.Value?.Monitored != true ? "unmonitored" :
-                    !album.ReleaseDate.HasValue || album.ReleaseDate > now ? "unavailable" :
+                Reason = monitoredOnly && (!album.Monitored || album.Artist?.Value?.Monitored != true) ? "unmonitored" :
+                    (!album.ReleaseDate.HasValue && !allowUnknownReleaseDate) || album.ReleaseDate > now ? "unavailable" :
                     queued.Contains(album.Id) ? "in-queue" :
                     recentlyGrabbed.Contains(album.Id) ? "grabbed-recently" :
                     limited.Contains(album.Id) ? "retry-limit" :
-                    album.LastSearchTime.HasValue && album.LastSearchTime >= now.AddDays(-1) ? "searched-recently" :
+                    enforceSearchCooldown && album.LastSearchTime.HasValue && album.LastSearchTime >= now.AddDays(-1) ? "searched-recently" :
                     "eligible"
             }).ToList();
         }

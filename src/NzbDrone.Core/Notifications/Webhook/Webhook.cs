@@ -49,6 +49,11 @@ namespace NzbDrone.Core.Notifications.Webhook
             _proxy.SendWebhook(BuildOnMediaDelete(deleteMessage), Settings);
         }
 
+        public override void OnHygiene(HygieneNotificationMessage message)
+        {
+            _proxy.SendWebhook(new WebhookHygienePayload { EventType = WebhookEventType.Hygiene, Hygiene = message }, Settings);
+        }
+
         public override void OnHealthIssue(HealthCheck.HealthCheck healthCheck)
         {
             _proxy.SendWebhook(BuildHealthPayload(healthCheck), Settings);

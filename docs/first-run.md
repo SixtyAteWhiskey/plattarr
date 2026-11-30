@@ -308,3 +308,24 @@ python3 tools/liveproof/indexer_parity.py \
 - History records the grab and import, and the media server sees the imported file.
 - Seerr's Radarr/Sonarr read endpoints work, or its request flow is replayed in scratch.
 - No service is exposed through a direct DMZ or public-WAN port.
+
+## Hygiene automation
+
+Start with **Hygiene → Queue** and review the explanations before enabling actions.
+Under **Automation**, name each rule and choose its media/client/privacy scope.
+Lower order values run first within that scope. The global action switch and each
+rule must both allow an action. New rules begin disabled. For private torrents,
+keeping the client job preserves its files while native blocklisting and replacement
+require a confirmed media match.
+
+Content policies can share a list or override it for Movies, TV, and Music.
+Preview the list before enabling content actions. **Safety** contains the optional
+Internet check, errored-torrent resume, and unmatched-item controls. Unknown
+privacy or an unavailable client holds automatic changes.
+
+See [Proactive search](proactive-search.md) for the six search scopes and
+[Download cleanup](download-cleanup.md) for seeding rules, quarantine, and restore.
+The **Activity** tab summarizes results and offers paged history. Notification
+subscriptions live under **Settings → Connect** and start empty. Notifiarr Hygiene
+events require its Passthrough integration and a numeric Discord channel ID;
+regular media events continue using its Radarr integration.

@@ -24,6 +24,7 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
         public void Setup()
         {
             _runs.Clear();
+            HygieneSearchTestHarness.Use<MovieHygieneSearchSource>(Mocker);
             Mocker.GetMock<IConfigService>().SetupGet(x => x.ProactiveMovieUpgradeActiveDownloadLimit).Returns(5);
             Mocker.GetMock<IConfigService>().SetupGet(x => x.ProactiveMovieUpgradeRecentGrabHours).Returns(24);
             Mocker.GetMock<IProactiveMovieUpgradeActivityRepository>()

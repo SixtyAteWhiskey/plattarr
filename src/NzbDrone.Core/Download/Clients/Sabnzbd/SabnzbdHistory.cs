@@ -7,6 +7,9 @@ namespace NzbDrone.Core.Download.Clients.Sabnzbd
     {
         public bool Paused { get; set; }
 
+        [JsonProperty("noofslots")]
+        public int? Total { get; set; }
+
         [JsonProperty(PropertyName = "slots")]
         public List<SabnzbdHistoryItem> Items { get; set; }
     }

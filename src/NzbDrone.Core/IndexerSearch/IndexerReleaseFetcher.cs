@@ -355,6 +355,7 @@ namespace NzbDrone.Core.IndexerSearch
             }
             catch (Exception ex)
             {
+                SearchExecutionAudit.Record(false, true);
                 _logger.Error(ex, "Error while searching for {0}", request);
             }
             finally

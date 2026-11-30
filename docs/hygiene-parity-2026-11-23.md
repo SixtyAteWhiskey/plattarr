@@ -1,36 +1,57 @@
-# Hygiene and Cleanuparr parity — 2026-11-23
+# Hygiene and Cleanuparr capability review
 
-Hygiene provides integrated queue recovery and content protection for Plattarr's
-Movies, TV, and Music modules. **It is not a complete Cleanuparr replacement.**
-The outstanding features below require implementation and acceptance work;
-they are not ordinary maintenance patches.
+Updated 2026-11-30. Hygiene now covers queue recovery, content protection,
+proactive search cycles, completed-download retention, orphan quarantine,
+notifications, and statistics inside Plattarr's Movie, TV, and Music modules.
+This is a capability review, not a claim of identical configuration or a
+side-by-side executable conformance test.
 
-This review checked the current source, regression fixtures, and Cleanuparr's
-official [Queue Cleaner](https://cleanuparr.github.io/docs/configuration/queue-cleaner/),
+The comparison uses Cleanuparr's official [Queue Cleaner](https://cleanuparr.github.io/docs/configuration/queue-cleaner/),
 [Seeker](https://cleanuparr.github.io/docs/configuration/seeker/),
 [Download Cleaner](https://cleanuparr.github.io/docs/configuration/download-cleaner/),
 and [client capability matrix](https://cleanuparr.github.io/docs/supported-apps/).
-It does not claim a side-by-side executable conformance test.
 
-| Area | Verified Plattarr behavior | Remaining difference |
+| Area | Implemented behavior | Boundaries |
 | --- | --- | --- |
-| Queue recovery | Scoped, persistent strikes; failed jobs and imports; metadata, stalled, slow, and cumulative signals; progress resets; ignore filters; private-torrent and category policies; retry-safe journal; blocklist and replacement outcomes. Native failure handling defers to an active Hygiene failure rule. | Counting follows configured time intervals rather than Cleanuparr job runs. Untracked jobs remain held. There is no errored-torrent resume attempt before removal. |
-| Connection outages | qBittorrent network status now holds strikes and automatic actions, including a second check before removal. Unknown modern status fails closed. | This is a client-specific BitTorrent check, not Cleanuparr's configurable Internet connectivity probe. Other clients do not supply the same signal. |
-| Import rescue | Opt-in Movie/TV rescue, constrained candidate validation, settling observations, attempt limits, and later import-history confirmation. | Music rescue and private/unverified torrent rescue are not supported. |
-| Content protection | Inline/file/URL blocklists and allowlists, read-only previews, separately gated actions, mixed-file handling, and qBittorrent exclusions synchronization. | Supported adapters are qBittorrent and SABnzbd. SAB file entries cannot establish unpacked-content allowlist safety. Private/unverified torrent actions are held. |
-| Replacement search | Existing per-kind failed-download handlers; journaled commands, outcomes, grabs, and TV episode coverage; bounded repeated-failure recovery. | No shared round-robin replacement queue with priority over every proactive schedule. |
-| Proactive search | Missing Movies, TV episodes, Music albums, and separate Movie cutoff upgrades; one search per run, independent schedules, active-download and recent-grab gates, previews, and durable activity. | No durable cycle/reset model, quiet hours, configurable selection strategies, season search units, TV/Music scheduled upgrades, or custom-format-gap selection. |
-| Completed-download retention | Existing client/indexer ratio and seeding-time handling remains available. | No ordered Hygiene seeding-rule engine with stop/delete actions, tracker/tag scope, minimum seeders, and inactivity guards equivalent to Download Cleaner. |
-| Unlinked and orphan cleanup | Existing library/database housekeeping remains separate from download cleanup. | No cross-client unlinked-download scanner or orphan quarantine/review/purge workflow. Library housekeeping is not evidence of these features. |
-| Visibility | Queue and rule previews, reason counts, journal pagination, actionable recovery explanations, and downloader System Health. | No complete Cleanuparr strike/removal/cycle notification and statistics contract. |
-| Client coverage | Existing Plattarr clients retain their normal downloading/import behavior. | Full Hygiene capability parity across Deluge, Transmission, rTorrent, and uTorrent is not established. |
+| Queue rules | Persistent, spaced strikes for failures, import blocks, metadata, stalled/slow downloads, and cumulative instability. Named, ordered ranges; per-media/client/privacy scope; ignore filters; progress resets; New/Upgrade/All selection. | Specific scope holds cannot fall back to a broader removal rule. New/Upgrade classification requires an unambiguous Movie/TV file state; Music uses All. |
+| Recovery | Optional resume attempts below the error strike limit; Movie/TV/Music import rescue with exact media identity, settling observations, attempt limits, and later history confirmation. | Import rescue cannot overwrite an existing file or guess at rejected or ambiguous candidates. |
+| Private and unmatched jobs | Default private hold, explicit removal/category/keep-in-client choices, and opt-in processing of queue items without media identity. | Unknown privacy holds. Keeping a private job still requires a media match for blocklisting; unmatched removal cannot invent a replacement search. |
+| Connectivity | Optional public HTTP(S) connectivity probe and downloader network status; strikes and automatic work pause on failures; fresh checks precede actions. | Redirects, private destinations, credentials in the URL, and oversized responses are rejected by the probe. |
+| Content protection | Shared or per-media allow/blocklists from inline patterns, local files, or public URLs; whole-job removal or verified file deselection; qBittorrent exclusion synchronization. | SABnzbd archive entries cannot prove unpacked allowlist safety. Unknown file identities or priorities hold changes. |
+| Proactive search | Six independent missing/upgrade scopes, persistent cycles, preview/reset, dry-run isolation, tag/grace/quiet-hour filters, weighted selection, TV season/episode units, and no-grab rests. | Native indexer failures and zero-query runs do not advance no-grab rest or cooldown. Manual searches retain their own behavior. |
+| Replacement priority | Per-media native blocklist/replacement handling, serialized automatic searches, replacement priority, and rotation between media kinds. | Existing failure and retry protections still apply; a queued command is not a confirmed grab. |
+| Seeding retention | Ordered category/tracker/tag/privacy rules with ratio/time criteria, minimum seeders/inactivity, stop or remove, and separately enabled source deletion. | Missing required metrics hold the action. Removing a torrent does not imply its files were deleted; those outcomes are recorded separately. |
+| Unlinked/dead torrents | Hardlink-aware unlinked detection, optional ignored cross-seed folders, repeated spaced dead observations, category/tag marking. | Marking itself does not delete data. Unknown seeder counts do not count as zero; overlapping ignored folders cannot double-count links. |
+| Orphan cleanup | Complete cross-client ownership checks, protected library/application paths, age/exclusion guards, atomic same-filesystem quarantine, manifest verification, restore, and separately enabled purge. | Symlinks, unknown identity, hardlinks, unreadable paths, changed content, and conflicting ownership hold destructive work. Purge never recursively deletes unrecorded files. |
+| Visibility | Durable event and recovery journals, SQL pagination/statistics, searchable cycle outcomes, readiness/liveness endpoints, and selected event notifications through eight providers. | Public health endpoints expose status only. Detailed health requires authentication. Dry runs never notify; ambiguous delivery is not blindly repeated. |
+| Download clients | qBittorrent, SABnzbd, Deluge, Transmission, rTorrent, and uTorrent adapters with explicit inventory/file/transfer capabilities. | rTorrent lacks confirmed seeders/activity through this adapter; supported Transmission versions supply labels. Client-specific uncertainty is shown as a hold. |
 
-The prior [queue/content review](hygiene-parity-2026-11-05.md) remains useful for
-the detailed implemented safeguards. The
-[proactive-search design](proactive-search.md) records the current schedule
-boundaries. Neither document should be read as full-product parity.
+## Integration differences
 
-Automatic settings remain opt-in where documented. This audit does not enable
-new schedules, alter existing rules, or authorize orphan deletion. New
-destructive workflows require disposable filesystem/client proofs, cross-seed
-and hardlink safeguards, recovery records, and a usable preview before rollout.
+Plattarr operates on its own three native media modules, rather than configuring
+independent external Arr servers or additional media applications. It retains
+its existing interval scheduler and spaced strike model. Queue/content work runs
+from native queue refreshes; cleanup and search use bounded minute intervals.
+**Quartz cron expressions and sub-minute schedule configuration are not supported.**
+These scheduling differences remain relevant when replacing a configuration that
+depends on Cleanuparr's advanced cron controls.
+
+Default-off controls protect newly introduced behavior. Installing this build does
+not enable orphan scanning/purge, unmapped processing, error resume, new upgrade
+schedules, notification subscriptions, or additional source deletion. Existing
+rules and schedules retain their stored settings through migrations.
+
+## Verification
+
+Regression fixtures cover persisted migrations, ordered rules, private keep,
+per-media policies, native search execution and failures, client protocols,
+notification delivery, queue responsiveness, and filesystem recovery.
+Disposable HTTP proofs exercise 21 reporting checks, 13 search-cycle checks,
+and 13 cleanup checks against a running application. Browser checks cover actual
+notification/rule/content saves, keyboard activation, and old quarantine records
+through paginated history at desktop and phone widths.
+
+These fixture-based checks do not claim live accounts on every external provider
+or every downloader version. Release CI and production verification remain
+required for each published image. See [Proactive search](proactive-search.md)
+and [Download cleanup](download-cleanup.md) for operation and recovery details.

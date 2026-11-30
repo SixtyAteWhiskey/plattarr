@@ -264,6 +264,7 @@ def run(api, report, confirmed=False):
 
     services = None
     gate_owned = False
+    search_config = None
     try:
         config = api.get("/api/v3/hygiene/config")
         existing = {
@@ -278,6 +279,9 @@ def run(api, report, confirmed=False):
                  "hygiene-recovery.empty_scratch",
                  "empty app, no journal entries, and action gate off" if not nonempty and config.get("actionsEnabled") is False
                  else "refused a populated app or an already-open action gate")
+
+        search_config = api.get("/api/v3/hygiene/search/config")
+        api.put("/api/v3/hygiene/search/config", dict(search_config, enabled=True, dryRun=False))
 
         scratch = Path(tempfile.mkdtemp(prefix="plattarr-liveproof-hygiene-"))
         movie_root = scratch / "movies"
@@ -466,6 +470,11 @@ def run(api, report, confirmed=False):
     except Exception as error:  # Keep unexpected live-proof failures readable and redact key-shaped strings.
         report.fail("hygiene-recovery", scrub(f"{type(error).__name__}: {error}"))
     finally:
+        if search_config is not None:
+            try:
+                api.put("/api/v3/hygiene/search/config", search_config)
+            except Exception as error:
+                report.fail("hygiene-recovery.search-reset", scrub(str(error)))
         if gate_owned:
             try:
                 _set_gate(api, False)

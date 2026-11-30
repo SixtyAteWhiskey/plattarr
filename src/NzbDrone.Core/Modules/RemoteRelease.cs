@@ -38,6 +38,11 @@ namespace NzbDrone.Core.Modules
         [JsonIgnore]
         public abstract bool IsRecent { get; }
 
+        // Whether every matched item already has a file. Null for mixed,
+        // unmatched, or unsupported media; such releases need an All queue rule.
+        [JsonIgnore]
+        public virtual bool? IsUpgradeDownload => null;
+
         // The quality the module's parser read from the release title (Unknown when it found none).
         [JsonIgnore]
         public abstract QualityModel Quality { get; }

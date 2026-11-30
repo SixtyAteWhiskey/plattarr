@@ -124,6 +124,12 @@ namespace NzbDrone.Core.Jobs
 
                     new ScheduledTask
                     {
+                        Interval = 60,
+                        TypeName = typeof(HygieneCleanupCommand).FullName
+                    },
+
+                    new ScheduledTask
+                    {
                         Interval = 12 * 60,
                         TypeName = typeof(BackfillMediaCoversCommand).FullName
                     },
@@ -229,6 +235,7 @@ namespace NzbDrone.Core.Jobs
         {
             return _modules.OfType<IConfiguredSchedule>()
                 .SelectMany(module => module.ConfiguredIntervals(_configService))
+                .Append(new KeyValuePair<string, int>(typeof(HygieneCleanupCommand).FullName, Math.Clamp(_configService.HygieneCleanupIntervalMinutes, 5, 1440)))
                 .ToDictionary(item => item.Key, item => item.Value);
         }
 

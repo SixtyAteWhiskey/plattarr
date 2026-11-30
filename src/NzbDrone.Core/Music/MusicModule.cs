@@ -24,6 +24,7 @@ namespace NzbDrone.Core.Music
         {
             return new Dictionary<string, int>
             {
+                [typeof(ProactiveMusicUpgradeCommand).FullName] = config.ProactiveMusicUpgradeIntervalMinutes,
                 [typeof(ProactiveMusicSearchCommand).FullName] = config.ProactiveMusicSearchIntervalMinutes
             };
         }
@@ -32,6 +33,11 @@ namespace NzbDrone.Core.Music
         // search has a separate configurable interval and stays disabled until explicitly enabled.
         public IEnumerable<ScheduledTask> ScheduledTasks => new[]
         {
+            new ScheduledTask
+            {
+                Interval = 60,
+                TypeName = typeof(ProactiveMusicUpgradeCommand).FullName
+            },
             new ScheduledTask
             {
                 Interval = 60,

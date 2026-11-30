@@ -26,6 +26,7 @@ namespace NzbDrone.Core.Notifications.Webhook
         ArtistDelete,
         AlbumDelete,
         DownloadFailure,
-        Retag
+        Retag,
+        Hygiene
     }
 }

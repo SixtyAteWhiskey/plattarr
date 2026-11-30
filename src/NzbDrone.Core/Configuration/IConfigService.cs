@@ -23,9 +23,20 @@ namespace NzbDrone.Core.Configuration
 
         // Hygiene's action executor is globally disabled until an administrator opts in.
         bool HygieneActionsEnabled { get; set; }
+        bool HygieneCleanupEnabled { get; set; }
+        int HygieneCleanupIntervalMinutes { get; set; }
+        bool HygieneConnectivityCheckEnabled { get; set; }
+        string HygieneConnectivityCheckUrl { get; set; }
+        bool HygieneResumeErroredEnabled { get; set; }
         bool HygieneContentInspectionEnabled { get; set; }
+        string HygieneContentMediaPolicies { get; set; }
         bool HygieneContentActionsEnabled { get; set; }
         bool HygieneContentDeleteSourceFiles { get; set; }
+        string HygieneContentPrivateAction { get; set; }
+        string HygieneContentIgnoredDownloads { get; set; }
+        bool HygieneProcessUnmappedQueueEnabled { get; set; }
+        bool HygieneProcessUnmappedContentEnabled { get; set; }
+        bool HygieneImportRescuePrivateEnabled { get; set; }
         string HygieneContentPatterns { get; set; }
         string HygieneContentPatternSource { get; set; }
         string HygieneContentListType { get; set; }
@@ -33,6 +44,17 @@ namespace NzbDrone.Core.Configuration
         string HygieneExcludedFileNames { get; set; }
         string HygieneExcludedFileNamesSource { get; set; }
         bool HygieneExcludedFileNamesSyncEnabled { get; set; }
+        bool HygieneSearchEnabled { get; set; }
+        bool HygieneSearchDryRun { get; set; }
+        bool HygieneSearchRoundRobin { get; set; }
+        bool ProactiveTvUpgradeEnabled { get; set; }
+        int ProactiveTvUpgradeIntervalMinutes { get; set; }
+        int ProactiveTvUpgradeActiveDownloadLimit { get; set; }
+        int ProactiveTvUpgradeRecentGrabHours { get; set; }
+        bool ProactiveMusicUpgradeEnabled { get; set; }
+        int ProactiveMusicUpgradeIntervalMinutes { get; set; }
+        int ProactiveMusicUpgradeActiveDownloadLimit { get; set; }
+        int ProactiveMusicUpgradeRecentGrabHours { get; set; }
         bool ProactiveTvSearchEnabled { get; set; }
         bool ProactiveMovieSearchEnabled { get; set; }
         int ProactiveMovieSearchIntervalMinutes { get; set; }

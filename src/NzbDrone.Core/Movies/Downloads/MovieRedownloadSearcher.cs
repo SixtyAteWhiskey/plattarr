@@ -25,10 +25,18 @@ namespace NzbDrone.Core.Movies.Downloads
             if (failure.ParentId != 0)
             {
                 _logger.Debug("Failed download contains a movie, searching again.");
-                return _commandQueueManager.Push(new MoviesSearchCommand { MovieIds = new List<int> { failure.ParentId } });
+                return QueueReplacement(new MoviesSearchCommand { MovieIds = new List<int> { failure.ParentId } });
             }
 
             return null;
+        }
+
+        private CommandModel QueueReplacement<TCommand>(TCommand command)
+            where TCommand : Command
+        {
+            command.IsReplacementSearch = true;
+            command.ReplacementMediaKind = (int)Kind;
+            return _commandQueueManager.Push(command, CommandPriority.High);
         }
     }
 }

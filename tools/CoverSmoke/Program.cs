@@ -1,11 +1,43 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using NLog;
 using NzbDrone.Core.MediaCover;
+using NzbDrone.Mono.Disk;
 using SkiaSharp;
 
 var folder = Path.Combine(Path.GetTempPath(), "plattarr-cover-smoke");
 Directory.CreateDirectory(folder);
+var linkFolder = Path.Combine(folder, "links-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(linkFolder);
+try
+{
+    var disk = new DiskProvider(null, null, LogManager.GetCurrentClassLogger());
+    var source = Path.Combine(linkFolder, "source");
+    var linked = Path.Combine(linkFolder, "hardlink");
+    var symbolic = Path.Combine(linkFolder, "symlink");
+    File.WriteAllText(source, "Native cleanup identity proof");
+    if (!disk.TryCreateHardLink(source, linked))
+    {
+        throw new Exception("Native hardlink creation failed.");
+    }
+
+    var first = disk.GetFileLinkInfo(source);
+    var second = disk.GetFileLinkInfo(linked);
+    File.CreateSymbolicLink(symbolic, source);
+    if (first == null || second == null || first.FileId != second.FileId || first.Volume != second.Volume ||
+        first.LinkCount != 2 || second.LinkCount != 2 || disk.GetFileLinkInfo(symbolic) != null || disk.GetFileLinkInfo(linkFolder) != null)
+    {
+        throw new Exception("Native file identity, link count, or symlink protection failed.");
+    }
+
+    Console.WriteLine("PASS native cleanup file identity, hardlinks, and symlink protection");
+}
+finally
+{
+    Directory.Delete(linkFolder, true);
+}
+
 var cases = new[]
 {
     (Name: "movie-poster", Width: 1000, Height: 1500, Source: SKEncodedImageFormat.Jpeg, TargetHeight: 250),

@@ -26,6 +26,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 Status = QueueStatus.Failed,
                 RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Public
@@ -70,6 +71,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 Status = QueueStatus.Downloading,
                 RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Public
@@ -143,6 +145,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 Protocol = NzbDrone.Core.Indexers.DownloadProtocol.Torrent,
                 RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = publicTorrent ? NzbDrone.Core.Indexers.IndexerPrivacy.Public : NzbDrone.Core.Indexers.IndexerPrivacy.Private
@@ -183,7 +186,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 Status = QueueStatus.Warning,
                 DownloadClientCanBeRemoved = canBeRemoved,
                 Protocol = NzbDrone.Core.Indexers.DownloadProtocol.Usenet,
-                RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie()
+                RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie { Movie = new NzbDrone.Core.Movies.Movie { Id = 107 } }
             };
             var states = new Mock<IHygieneQueueStateRepository>();
             states.Setup(x => x.FindByIdentities(It.IsAny<IEnumerable<(int, string)>>())).Returns(new[]
@@ -217,6 +220,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 Protocol = NzbDrone.Core.Indexers.DownloadProtocol.Torrent,
                 RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = publicTorrent ? NzbDrone.Core.Indexers.IndexerPrivacy.Public : NzbDrone.Core.Indexers.IndexerPrivacy.Private
@@ -260,6 +264,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 Protocol = NzbDrone.Core.Indexers.DownloadProtocol.Torrent,
                 RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Public
@@ -314,6 +319,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 Protocol = NzbDrone.Core.Indexers.DownloadProtocol.Torrent,
                 RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Public
@@ -448,6 +454,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 Status = QueueStatus.Failed,
                 RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Private
@@ -538,6 +545,7 @@ namespace NzbDrone.Core.Test.QueueTests
             {
                 remoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Public
@@ -586,7 +594,7 @@ namespace NzbDrone.Core.Test.QueueTests
             assessment.RuleId.Should().Be(9);
             assessment.Eligible.Should().BeTrue();
             assessment.DeleteFilesOnFailure.Should().Be(deleteFilesOnFailure);
-            assessment.SearchForReplacement.Should().Be(searchForReplacement);
+            assessment.SearchForReplacement.Should().Be(searchForReplacement && torrent);
             assessment.WouldAct.Should().Be(gateEnabled && torrent);
             assessment.ActionExplanation.Should().Contain(
                 !torrent ? "only for torrent downloads" :

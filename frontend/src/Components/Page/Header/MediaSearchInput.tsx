@@ -443,6 +443,7 @@ function MediaSearchInput() {
     name: 'mediaSearch',
     value,
     placeholder: translate('Search'),
+    'aria-label': translate('Search'),
     autoComplete: 'off',
     spellCheck: false,
     onChange: handleChange,

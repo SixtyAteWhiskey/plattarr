@@ -91,8 +91,9 @@ namespace NzbDrone.Core.Hygiene
                 assessment.RuleId = rule?.Id;
                 assessment.RuleEnabled = rule?.Enabled == true;
                 assessment.DeleteFilesOnFailure = rule?.DeleteFilesOnFailure == true;
-                assessment.SearchForReplacement = rule?.SearchForReplacement == true;
+                assessment.SearchForReplacement = rule?.SearchForReplacement == true && HygieneDownloadIdentity.HasContent(item.RemoteRelease);
                 assessment.ActionMode = ActionMode(item, rule);
+                assessment.DeleteFilesOnFailure &= assessment.ActionMode == "remove";
                 assessment.IgnoredDownloads = rule?.IgnoredDownloads;
                 var holdReason = !string.IsNullOrWhiteSpace(item.HygieneImportRescueStatus)
                     ? $"Force-import rescue is {item.HygieneImportRescueStatus}; cleanup and strikes are held."
@@ -117,17 +118,24 @@ namespace NzbDrone.Core.Hygiene
                         ? "Automatic stalled, slow, and metadata cleanup is available only for torrent downloads."
                     : item.DownloadClientId <= 0 || string.IsNullOrWhiteSpace(item.DownloadId)
                         ? "This item is not a tracked download-client item."
-                    : assessment.Kind == null
-                        ? "The media kind is unknown, so automatic actions are held."
+                    : !HygieneDownloadIdentity.HasContent(item.RemoteRelease) && !_config.HygieneProcessUnmappedQueueEnabled
+                        ? "The media identity is unknown. Enable processing downloads without a media match to act on this client job."
                     : TorrentHold(item, rule)
                         ? "Automatic actions are held for private or unverified torrent releases."
+                    : assessment.ActionMode == "keep" && !HygieneDownloadIdentity.HasContent(item.RemoteRelease)
+                        ? "Keeping a client job while removing it from the queue requires a media match for blocklisting."
                     : assessment.ActionMode == "category" &&
-                      !item.DownloadClientHasPostImportCategory
+                      (!item.DownloadClientHasPostImportCategory || assessment.Kind == null)
                         ? "The download client has no configured post-import category."
                     : SetWouldAct(assessment));
 
                 if (assessment.WouldAct)
                 {
+                    if (!HygieneDownloadIdentity.HasContent(item.RemoteRelease))
+                    {
+                        assessment.ActionExplanation += " No media identity is available for blocklisting or replacement search.";
+                    }
+
                     var completed = _actions.FindLatest(item.DownloadClientId, item.DownloadId, assessment.ReasonCode);
                     if (completed?.Status == "completed")
                     {
@@ -154,17 +162,17 @@ namespace NzbDrone.Core.Hygiene
                 return false;
             }
 
-            var privacy = item.RemoteRelease?.Release?.IndexerPrivacy;
+            var privacy = HygieneDownloadIdentity.Privacy(item);
             return privacy == null || (privacy != IndexerPrivacy.Public &&
-                   rule?.PrivateTorrentAction is not ("remove" or "category"));
+                   rule?.PrivateTorrentAction is not ("remove" or "category" or "keep"));
         }
 
         private static string ActionMode(NzbDrone.Core.Queue.Queue item, HygieneRule rule)
         {
             if (item.Protocol == DownloadProtocol.Torrent &&
-                item.RemoteRelease?.Release?.IndexerPrivacy is IndexerPrivacy.Private or IndexerPrivacy.SemiPrivate)
+                HygieneDownloadIdentity.Privacy(item) is IndexerPrivacy.Private or IndexerPrivacy.SemiPrivate)
             {
-                return rule?.PrivateTorrentAction == "category" ? "category" : "remove";
+                return rule?.PrivateTorrentAction is "category" or "keep" ? rule.PrivateTorrentAction : "remove";
             }
 
             return rule?.ChangeCategoryInsteadOfRemoval == true ? "category" : "remove";
@@ -185,6 +193,11 @@ namespace NzbDrone.Core.Hygiene
             var searchAction = assessment.SearchForReplacement
                 ? "request a replacement search if failed-download settings allow it"
                 : "skip the replacement search";
+            if (assessment.ActionMode == "keep")
+            {
+                return $"The scoped rule is eligible; the executor will keep the torrent and its files in the client, remove it from Plattarr's queue, blocklist the release, and {searchAction}.";
+            }
+
             assessment.ActionExplanation = $"The scoped rule is eligible; the executor will remove the client job, {fileAction}, blocklist the release, and {searchAction}.";
             return assessment.ActionExplanation;
         }
