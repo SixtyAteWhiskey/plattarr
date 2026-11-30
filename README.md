@@ -7,7 +7,7 @@ Radarr and incorporates code from Prowlarr, Sonarr, and Lidarr.
 **Project status:** Movies, TV, Music, the shared media workflows, and the
 Radarr/Sonarr compatibility routes used by Seerr are implemented. The
 multi-architecture container is in production use. See the
-[November production baseline](docs/release-2026-11-23.md) for release scope and
+[final feature baseline](docs/release-2026-11-30.md) for release scope and
 verification requirements. The `develop` image is a moving build; pin the image
 revision recorded in a reviewed release for production.
 
