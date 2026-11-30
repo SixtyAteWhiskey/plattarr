@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using NzbDrone.Common.Serializer;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Hygiene;
@@ -14,8 +15,12 @@ namespace Radarr.Api.V3.Hygiene
 {
     public class HygieneContentConfigResource : RestResource
     {
+        public List<HygieneContentMediaPolicy> MediaPolicies { get; set; } = new();
         public bool InspectionEnabled { get; set; }
         public bool ActionsEnabled { get; set; }
+        public string PrivateTorrentAction { get; set; } = "hold";
+        public string IgnoredDownloads { get; set; }
+        public bool ProcessUnmappedEnabled { get; set; }
         public bool DeleteSourceFiles { get; set; }
         public string Patterns { get; set; }
         public string PatternSource { get; set; }
@@ -57,8 +62,12 @@ namespace Radarr.Api.V3.Hygiene
             return TypedResults.Ok(new HygieneContentConfigResource
             {
                 Id = 1,
+                MediaPolicies = HygieneContentMediaPolicy.Read(_config),
                 InspectionEnabled = _config.HygieneContentInspectionEnabled,
                 ActionsEnabled = _config.HygieneContentActionsEnabled,
+                PrivateTorrentAction = _config.HygieneContentPrivateAction,
+                IgnoredDownloads = _config.HygieneContentIgnoredDownloads,
+                ProcessUnmappedEnabled = _config.HygieneProcessUnmappedContentEnabled,
                 DeleteSourceFiles = _config.HygieneContentDeleteSourceFiles,
                 Patterns = _config.HygieneContentPatterns,
                 PatternSource = _config.HygieneContentPatternSource,
@@ -75,6 +84,7 @@ namespace Radarr.Api.V3.Hygiene
         {
             if (id != 1 || resource == null || resource.Patterns?.Length > 100000 ||
                 (resource.ActionsEnabled && !resource.InspectionEnabled) ||
+                resource.PrivateTorrentAction is not ("hold" or "skip-files" or "remove") || resource.IgnoredDownloads?.Length > 100000 ||
                 resource.ExcludedFileNames?.Length > 100000 ||
                 (resource.InspectionEnabled && string.IsNullOrWhiteSpace(resource.Patterns) && string.IsNullOrWhiteSpace(resource.PatternSource)) ||
                 (resource.ExcludedFileNamesSyncEnabled && string.IsNullOrWhiteSpace(resource.ExcludedFileNames) &&
@@ -85,6 +95,7 @@ namespace Radarr.Api.V3.Hygiene
 
             try
             {
+                HygieneContentMediaPolicy.Validate(resource.MediaPolicies);
                 HygieneListSource.Validate(resource.PatternSource);
                 HygieneListSource.Validate(resource.ExcludedFileNamesSource);
                 HygieneContentPolicy.Validate(resource.Patterns,
@@ -96,6 +107,10 @@ namespace Radarr.Api.V3.Hygiene
                 throw new BadRequestException("Content inspection patterns or list type are invalid.");
             }
 
+            _config.HygieneContentMediaPolicies = resource.MediaPolicies.ToJson();
+            _config.HygieneContentPrivateAction = resource.PrivateTorrentAction;
+            _config.HygieneContentIgnoredDownloads = resource.IgnoredDownloads ?? string.Empty;
+            _config.HygieneProcessUnmappedContentEnabled = resource.ProcessUnmappedEnabled;
             _config.HygieneContentPatterns = resource.Patterns ?? string.Empty;
             _config.HygieneContentPatternSource = resource.PatternSource ?? string.Empty;
             _config.HygieneContentListType = resource.ListType;

@@ -458,6 +458,17 @@ namespace NzbDrone.Core.Notifications.Discord
             _proxy.SendPayload(payload, Settings);
         }
 
+        public override void OnHygiene(HygieneNotificationMessage message)
+        {
+            var payload = CreatePayload(
+                null,
+                new List<Embed>
+                {
+                    new() { Title = message.Title, Description = message.Message, Timestamp = message.OccurredAt.ToString("O"), Color = (int)DiscordColors.Standard }
+                });
+            _proxy.SendPayload(payload, Settings);
+        }
+
         public override void OnHealthIssue(HealthCheck.HealthCheck healthCheck)
         {
             var embed = new Embed

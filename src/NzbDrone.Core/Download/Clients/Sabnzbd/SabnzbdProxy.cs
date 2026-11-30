@@ -15,6 +15,7 @@ namespace NzbDrone.Core.Download.Clients.Sabnzbd
     public interface ISabnzbdProxy
     {
         string GetBaseUrl(SabnzbdSettings settings, string relativePath = null);
+        SabnzbdHistory GetHygieneHistory(int start, int limit, SabnzbdSettings settings);
         SabnzbdAddResponse DownloadNzb(byte[] nzbData, string filename, string category, int priority, SabnzbdSettings settings);
         void RemoveFromQueue(string id, bool deleteData, SabnzbdSettings settings);
         void RemoveFromHistory(string id, bool deleteData, bool deletePermanently, SabnzbdSettings settings);
@@ -30,7 +31,7 @@ namespace NzbDrone.Core.Download.Clients.Sabnzbd
         void ChangeJobCategory(string id, string category, SabnzbdSettings settings);
     }
 
-    public class SabnzbdProxy : ISabnzbdProxy
+    public partial class SabnzbdProxy : ISabnzbdProxy
     {
         private readonly IHttpClient _httpClient;
         private readonly Logger _logger;

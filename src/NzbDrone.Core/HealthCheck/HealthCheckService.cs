@@ -61,7 +61,7 @@ namespace NzbDrone.Core.HealthCheck
             _startupHealthChecks = _healthChecks.Where(v => v.CheckOnStartup).ToArray();
             _scheduledHealthChecks = _healthChecks.Where(v => v.CheckOnSchedule).ToArray();
             _indexerStatusHealthChecks = _healthChecks.Where(v => v is IndexerStatusCheck or IndexerLongTermStatusCheck).ToArray();
-            _downloadClientConnectionHealthChecks = _healthChecks.Where(v => v is DownloadClientConnectionCheck).ToArray();
+            _downloadClientConnectionHealthChecks = _healthChecks.Where(v => v is DownloadClientConnectionCheck or HygieneConnectivityCheck).ToArray();
             _eventDrivenHealthChecks = GetEventDrivenHealthChecks();
             _startupGracePeriodEndTime = runtimeInfo.StartTime + TimeSpan.FromMinutes(15);
         }

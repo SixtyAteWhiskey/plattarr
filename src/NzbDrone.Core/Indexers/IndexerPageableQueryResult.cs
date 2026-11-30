@@ -13,5 +13,6 @@ namespace NzbDrone.Core.Indexers
 
         public IList<ReleaseInfo> Releases { get; set; }
         public IList<IndexerQueryResult> Queries { get; set; }
+        public bool HasError { get; set; }
     }
 }

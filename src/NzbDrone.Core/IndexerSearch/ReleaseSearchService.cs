@@ -229,6 +229,7 @@ namespace NzbDrone.Core.IndexerSearch
                     _logger.Info("Interactive provider query skipped at rate limit: indexerId={0}, variant={1}", indexer.Definition.Id, criteriaBase.TitleVariant?.ToString() ?? (criteriaBase.IsIdSearch ? "id" : "other"));
                 }
 
+                SearchExecutionAudit.Record(false, true);
                 return Array.Empty<ReleaseInfo>();
             }
 
@@ -236,6 +237,7 @@ namespace NzbDrone.Core.IndexerSearch
             try
             {
                 var indexerReports = await searchAction(indexer);
+                SearchExecutionAudit.Record(!indexerReports.HasError && indexerReports.Queries.Count > 0, indexerReports.HasError);
 
                 var releases = indexerReports.Releases;
 
@@ -302,6 +304,7 @@ namespace NzbDrone.Core.IndexerSearch
             }
             catch (Exception e)
             {
+                SearchExecutionAudit.Record(false, true);
                 _eventAggregator.PublishEvent(new IndexerQueryEvent(indexer.Definition.Id, criteriaBase, new IndexerQueryResult()));
                 _logger.Error(e, "Error while searching for {0}", criteriaBase);
             }

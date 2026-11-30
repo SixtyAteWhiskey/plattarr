@@ -42,6 +42,7 @@ class AddNotificationItem extends Component {
       >
         <Link
           className={styles.underlay}
+          aria-label={`${translate('Add')} ${implementationName}`}
           onPress={this.onNotificationSelect}
         />
 

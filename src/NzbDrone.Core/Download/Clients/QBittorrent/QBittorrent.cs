@@ -17,7 +17,7 @@ using NzbDrone.Core.Validation;
 
 namespace NzbDrone.Core.Download.Clients.QBittorrent
 {
-    public class QBittorrent : TorrentClientBase<QBittorrentSettings>, IReportDownloadRemovalEvidence, IHygieneFileClient, IHygieneCategoryClient, IDownloadClientConnectionStatus
+    public partial class QBittorrent : TorrentClientBase<QBittorrentSettings>, IReportDownloadRemovalEvidence, IHygieneFileClient, IHygieneCategoryClient, IDownloadClientConnectionStatus
     {
         private readonly IQBittorrentProxySelector _proxySelector;
         private readonly ICached<SeedingTimeCacheEntry> _seedingTimeCache;
@@ -375,6 +375,7 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
                     TotalSize = torrent.Size,
                     DownloadRateBytesPerSecond = torrent.DownloadSpeed,
                     DownloadClientStalled = torrent.State == "stalledDL",
+                    DownloadClientErrored = torrent.State is "error" or "missingFiles",
                     DownloadClientDownloadingMetadata = torrent.State is "metaDL" or "forcedMetaDL",
                     DownloadClientAlternateSpeedActive = alternativeSpeedActive,
                     DownloadClientNetworkUnavailable = networkUnavailable,
@@ -921,6 +922,10 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
             }
 
             FetchTorrentDetails(torrent);
+            if (!torrent.SeedingTime.HasValue)
+            {
+                return false;
+            }
 
             cacheSeedingTime = new SeedingTimeCacheEntry
             {

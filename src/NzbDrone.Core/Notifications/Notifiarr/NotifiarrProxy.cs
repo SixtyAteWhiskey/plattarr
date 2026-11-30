@@ -1,0 +1,99 @@
+using System.Net.Http;
+using NLog;
+using NzbDrone.Common.Http;
+using NzbDrone.Common.Serializer;
+using NzbDrone.Core.Notifications.Webhook;
+
+namespace NzbDrone.Core.Notifications.Notifiarr
+{
+    public interface INotifiarrProxy
+    {
+        void SendNotification(WebhookPayload payload, NotifiarrSettings settings);
+        void SendHygiene(HygieneNotificationMessage message, NotifiarrSettings settings);
+    }
+
+    public class NotifiarrProxy : INotifiarrProxy
+    {
+        private const string URL = "https://notifiarr.com";
+        private readonly IHttpClient _httpClient;
+        private readonly Logger _logger;
+
+        public NotifiarrProxy(IHttpClient httpClient, Logger logger)
+        {
+            _httpClient = httpClient;
+            _logger = logger;
+        }
+
+        public void SendNotification(WebhookPayload payload, NotifiarrSettings settings)
+        {
+            ProcessNotification(payload, settings);
+        }
+
+        public void SendHygiene(HygieneNotificationMessage message, NotifiarrSettings settings)
+        {
+            if (!NotifiarrSettings.ValidChannel(settings.HygieneChannelId))
+            {
+                throw new NotifiarrException("Configure a Discord channel ID and enable Notifiarr Passthrough for Hygiene notifications.");
+            }
+
+            var payload = new
+            {
+                notification = new { name = "Plattarr Hygiene", update = false, @event = message.EventId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                discord = new
+                {
+                    color = "3167d5",
+                    text = new { title = message.Title, description = message.Message },
+                    ids = new { channel = settings.HygieneChannelId }
+                }
+            };
+            ProcessNotification(payload, settings, "passthrough");
+        }
+
+        private void ProcessNotification(object payload, NotifiarrSettings settings, string integration = "radarr")
+        {
+            try
+            {
+                var request = new HttpRequestBuilder(URL + "/api/v1/notification/" + integration)
+                    .Accept(HttpAccept.Json)
+                    .SetHeader("X-API-Key", settings.APIKey)
+                    .Build();
+
+                request.Method = HttpMethod.Post;
+
+                request.Headers.ContentType = "application/json";
+                request.SetContent(payload.ToJson());
+
+                _httpClient.Post(request);
+            }
+            catch (HttpException ex)
+            {
+                var responseCode = ex.Response.StatusCode;
+                switch ((int)responseCode)
+                {
+                    case 401:
+                        _logger.Warn("HTTP 401 - API key is invalid");
+                        throw new NotifiarrException("API key is invalid");
+                    case 400:
+                        // Surface this provider's rejection so the event ledger records failure.
+                        // Delivery to other configured providers continues independently.
+                        _logger.Warn("HTTP 400 - Unable to send notification. Check the {0} integration and channel on Notifiarr", integration);
+                        throw new NotifiarrException("Notification integration rejected the event. Review the Notifiarr integration and channel settings.");
+                    case 502:
+                    case 503:
+                    case 504:
+                        _logger.Warn("Unable to send notification. Service Unavailable");
+                        throw new NotifiarrException("Unable to send notification. Service Unavailable", ex);
+                    case 520:
+                    case 521:
+                    case 522:
+                    case 523:
+                    case 524:
+                        throw new NotifiarrException("Cloudflare Related HTTP Error - Unable to send notification", ex);
+                    default:
+                        _logger.Error(ex, "Unknown HTTP Error - Unable to send notification");
+                        throw new NotifiarrException("Unknown HTTP Error - Unable to send notification", ex);
+                }
+            }
+        }
+    }
+}

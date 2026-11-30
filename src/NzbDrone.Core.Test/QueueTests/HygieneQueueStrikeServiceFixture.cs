@@ -21,7 +21,9 @@ namespace NzbDrone.Core.Test.QueueTests
             rules.Setup(x => x.All()).Returns(new List<HygieneRule>());
             var service = new HygieneQueueStrikeService(states.Object,
                 new HygieneRuleService(rules.Object, NLog.LogManager.GetCurrentClassLogger()),
-                new HygieneQueueEvaluator());
+                new HygieneQueueEvaluator(),
+                new Mock<IHygieneErrorRecoveryService>().Object,
+                new Mock<IHygieneEventService>().Object);
 
             service.Observe(new[]
             {
@@ -48,7 +50,9 @@ namespace NzbDrone.Core.Test.QueueTests
             });
             var service = new HygieneQueueStrikeService(states.Object,
                 new HygieneRuleService(rules.Object, NLog.LogManager.GetCurrentClassLogger()),
-                new HygieneQueueEvaluator());
+                new HygieneQueueEvaluator(),
+                new Mock<IHygieneErrorRecoveryService>().Object,
+                new Mock<IHygieneEventService>().Object);
 
             service.Observe(new[]
             {
@@ -83,7 +87,9 @@ namespace NzbDrone.Core.Test.QueueTests
             var service = new HygieneQueueStrikeService(
                 states.Object,
                 new HygieneRuleService(rules.Object, NLog.LogManager.GetCurrentClassLogger()),
-                new HygieneQueueEvaluator());
+                new HygieneQueueEvaluator(),
+                new Mock<IHygieneErrorRecoveryService>().Object,
+                new Mock<IHygieneEventService>().Object);
 
             service.Observe(new[]
             {
@@ -113,7 +119,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 });
             var rules = new Mock<IHygieneRuleRepository>();
             rules.Setup(x => x.All()).Returns(() => savedRules);
-            var service = new HygieneQueueStrikeService(states.Object, new HygieneRuleService(rules.Object, NLog.LogManager.GetCurrentClassLogger()), new HygieneQueueEvaluator());
+            var service = new HygieneQueueStrikeService(states.Object, new HygieneRuleService(rules.Object, NLog.LogManager.GetCurrentClassLogger()), new HygieneQueueEvaluator(), new Mock<IHygieneErrorRecoveryService>().Object, new Mock<IHygieneEventService>().Object);
             var item = new QueueItem
             {
                 DownloadClientId = 4,
@@ -156,7 +162,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 .Callback((DateTime cutoff) => savedStates.RemoveAll(state => state.LastSeenAt < cutoff));
             var rules = new Mock<IHygieneRuleRepository>();
             rules.Setup(x => x.All()).Returns(new List<HygieneRule>());
-            var service = new HygieneQueueStrikeService(states.Object, new HygieneRuleService(rules.Object, NLog.LogManager.GetCurrentClassLogger()), new HygieneQueueEvaluator());
+            var service = new HygieneQueueStrikeService(states.Object, new HygieneRuleService(rules.Object, NLog.LogManager.GetCurrentClassLogger()), new HygieneQueueEvaluator(), new Mock<IHygieneErrorRecoveryService>().Object, new Mock<IHygieneEventService>().Object);
 
             service.Observe(new[] { new QueueItem { DownloadClientId = 4, DownloadId = "queued", Status = QueueStatus.Failed, SizeLeft = 100 } });
 

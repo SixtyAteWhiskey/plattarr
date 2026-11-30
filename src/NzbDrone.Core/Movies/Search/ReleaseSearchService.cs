@@ -105,7 +105,7 @@ namespace NzbDrone.Core.Movies.Search
                                                       _searchTranslator);
 
             // Update the last search time for movie if at least 1 indexer was searched.
-            if (result.IndexersSearched > 0)
+            if (result.IndexersSearched > 0 && NzbDrone.Core.IndexerSearch.SearchExecutionAudit.CanRecordSearchTime)
             {
                 var lastSearchTime = DateTime.UtcNow;
                 _logger.Debug("Setting last search time to: {0}", lastSearchTime);

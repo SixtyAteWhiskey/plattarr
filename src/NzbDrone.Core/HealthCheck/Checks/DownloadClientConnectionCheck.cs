@@ -1,6 +1,7 @@
 using System;
 using NLog;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Hygiene;
 using NzbDrone.Core.Localization;
 using NzbDrone.Core.ThingiProvider.Events;
 
@@ -13,14 +14,17 @@ namespace NzbDrone.Core.HealthCheck.Checks
     {
         private readonly IProvideDownloadClient _downloadClientProvider;
         private readonly Logger _logger;
+        private readonly IHygieneClientHealthCache _health;
 
         public DownloadClientConnectionCheck(IProvideDownloadClient downloadClientProvider,
                                              ILocalizationService localizationService,
+                                             IHygieneClientHealthCache health,
                                              Logger logger)
             : base(localizationService)
         {
             _downloadClientProvider = downloadClientProvider;
             _logger = logger;
+            _health = health;
         }
 
         public override HealthCheck Check()
@@ -36,7 +40,9 @@ namespace NzbDrone.Core.HealthCheck.Checks
 
                 try
                 {
-                    if (connectionStatus.GetConnectionStatus() == "disconnected")
+                    var disconnected = connectionStatus.GetConnectionStatus() == "disconnected";
+                    _health.RecordNetwork(client.Definition?.Id ?? 0, !disconnected);
+                    if (disconnected)
                     {
                         return new HealthCheck(GetType(),
                             HealthCheckResult.Warning,
@@ -46,6 +52,7 @@ namespace NzbDrone.Core.HealthCheck.Checks
                 }
                 catch (Exception ex)
                 {
+                    _health.RecordNetwork(client.Definition?.Id ?? 0, false);
                     _logger.Debug(ex, "Unable to read connection status from a download client");
                     statusUnavailable = true;
                 }

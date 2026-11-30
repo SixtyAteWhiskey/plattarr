@@ -301,6 +301,8 @@ namespace NzbDrone.Common.Disk
             return false;
         }
 
+        public virtual FileLinkInfo GetFileLinkInfo(string path) => null;
+
         public abstract bool TryCreateHardLink(string source, string destination);
 
         public void DeleteFolder(string path, bool recursive)

@@ -28,6 +28,43 @@ namespace NzbDrone.Core.Test.QueueTests
     [TestFixture]
     public class HygieneQueueActionServiceFixture : CoreTest
     {
+        [Test]
+        public void queue_actions_wait_for_their_schedule()
+        {
+            var context = new ActionContext(MediaKind.Movies, true);
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, false, true);
+            context.Actions.Should().BeEmpty();
+
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, true, false);
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("completed");
+        }
+
+        [Test]
+        public void content_actions_wait_for_their_own_schedule()
+        {
+            var context = new ActionContext(MediaKind.Movies, true);
+            context.UseContentAction(true);
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, true, false);
+            context.Actions.Should().BeEmpty();
+
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, false, true);
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("completed");
+        }
+
+        [Test]
+        public void interrupted_action_finishes_without_waiting_for_the_next_custom_schedule()
+        {
+            var context = new ActionContext(MediaKind.Movies, true, "download-metadata");
+            context.TrackedDownload.DownloadItem.DownloadClientNetworkUnavailable = true;
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, true, false);
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("paused");
+
+            context.TrackedDownload.DownloadItem.DownloadClientNetworkUnavailable = false;
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, false, false);
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("completed");
+            context.DownloadClient.Verify(x => x.RemoveItem(It.IsAny<DownloadClientItem>(), false), Times.Once);
+        }
+
         [TestCase(MediaKind.Movies)]
         [TestCase(MediaKind.Tv)]
         [TestCase(MediaKind.Music)]
@@ -122,6 +159,7 @@ namespace NzbDrone.Core.Test.QueueTests
             context.QueueItem.DownloadClientHasPostImportCategory = true;
             context.QueueItem.RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
             {
+                Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                 Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                 {
                     IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Private
@@ -141,6 +179,31 @@ namespace NzbDrone.Core.Test.QueueTests
             context.Actions[0].Checkpoint.Should().Be("category-changed");
             context.DownloadClient.Verify(x => x.RemoveItem(It.IsAny<DownloadClientItem>(), It.IsAny<bool>()), Times.Never);
             context.FailedDownloads.Verify(x => x.MarkAsFailed(It.IsAny<TrackedDownload>(), It.IsAny<bool>()), Times.Never);
+            context.TrackedDownloads.Verify(x => x.StopTracking("test-download"), Times.Once);
+        }
+
+        [TestCase(MediaKind.Movies)]
+        [TestCase(MediaKind.Tv)]
+        [TestCase(MediaKind.Music)]
+        public void keep_private_action_blocklists_and_replaces_without_mutating_client_job_or_files(MediaKind kind)
+        {
+            var context = new ActionContext(kind, true, "download-stalled");
+            context.QueueItem.RemoteRelease.Release.IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Private;
+            context.Assessment.ActionMode = "keep";
+            context.FailedDownloads.Setup(x => x.MarkAsFailed(context.TrackedDownload, false))
+                .Returns(new DownloadFailedEvent { Kind = kind, ItemIds = new List<int> { 107 } });
+
+            context.Service.Process(new[] { context.QueueItem });
+            context.Service.Process(new[] { context.QueueItem });
+
+            var action = context.Actions.Should().ContainSingle().Subject;
+            action.Status.Should().Be("completed");
+            action.ClientRemovalStatus.Should().Be("kept-in-client");
+            action.DeleteFilesOnFailure.Should().BeFalse();
+            action.SourceDeletionStatus.Should().Be("not-requested");
+            context.DownloadClient.Verify(x => x.RemoveItem(It.IsAny<DownloadClientItem>(), It.IsAny<bool>()), Times.Never);
+            context.DownloadClient.As<IHygieneCategoryClient>().Verify(x => x.ChangeToPostImportCategory(It.IsAny<string>(), It.IsAny<MediaKind>()), Times.Never);
+            context.FailedDownloads.Verify(x => x.MarkAsFailed(context.TrackedDownload, false), Times.Once);
             context.TrackedDownloads.Verify(x => x.StopTracking("test-download"), Times.Once);
         }
 
@@ -267,14 +330,14 @@ namespace NzbDrone.Core.Test.QueueTests
         public void preview_candidates_match_new_actions_for_the_same_queue_snapshot()
         {
             var context = new ActionContext(MediaKind.Movies, true);
-            context.QueueItem.RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie();
+            context.QueueItem.RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie { Movie = new NzbDrone.Core.Movies.Movie { Id = 107 } };
             var belowLimit = new QueueItem
             {
                 Id = 13,
                 DownloadClientId = 4,
                 DownloadId = "below-limit",
                 Status = QueueStatus.Failed,
-                RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie()
+                RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie { Movie = new NzbDrone.Core.Movies.Movie { Id = 107 } }
             };
             var privateTorrent = new QueueItem
             {
@@ -285,6 +348,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 Protocol = NzbDrone.Core.Indexers.DownloadProtocol.Torrent,
                 RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Private
@@ -333,7 +397,7 @@ namespace NzbDrone.Core.Test.QueueTests
         public void rule_disabled_after_preview_prevents_a_new_action()
         {
             var context = new ActionContext(MediaKind.Movies, true);
-            context.QueueItem.RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie();
+            context.QueueItem.RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie { Movie = new NzbDrone.Core.Movies.Movie { Id = 107 } };
             var states = new Mock<IHygieneQueueStateRepository>();
             states.Setup(x => x.FindByIdentities(It.IsAny<IEnumerable<(int, string)>>()))
                 .Returns(new[] { new HygieneQueueState { DownloadClientId = 4, DownloadId = "test-download", ReasonCode = "client-failed", Strikes = 3 } });
@@ -1059,10 +1123,90 @@ namespace NzbDrone.Core.Test.QueueTests
             context.DownloadClient.Verify(x => x.RemoveItem(It.IsAny<DownloadClientItem>(), It.IsAny<bool>()), Times.Never);
         }
 
+        [Test]
+        public void unmapped_job_removal_never_calls_media_failure_or_replacement_and_is_not_replayed()
+        {
+            var context = new ActionContext(MediaKind.Movies, true);
+            context.QueueItem.RemoteRelease = null;
+            context.TrackedDownload.RemoteRelease = null;
+            context.TrackedDownload.Kind = null;
+            context.Assessment.Kind = null;
+            context.Config.SetupGet(x => x.HygieneProcessUnmappedQueueEnabled).Returns(true);
+            context.Service.Process(new[] { context.QueueItem });
+            context.Service.Process(new[] { context.QueueItem });
+            var action = context.Actions.Should().ContainSingle().Which;
+            action.WithoutContent.Should().BeTrue();
+            action.Status.Should().Be("completed");
+            action.SearchForReplacement.Should().BeFalse();
+            action.ReplacementSearchStatus.Should().Be("skipped");
+            context.DownloadClient.Verify(x => x.RemoveItem(It.IsAny<DownloadClientItem>(), false), Times.Once);
+            context.FailedDownloads.Verify(x => x.MarkAsFailed(It.IsAny<TrackedDownload>(), It.IsAny<bool>()), Times.Never);
+        }
+
+        [Test]
+        public void unmapped_action_cannot_remove_a_job_that_gained_a_media_match()
+        {
+            var context = new ActionContext(MediaKind.Movies, true);
+            context.QueueItem.RemoteRelease = null;
+            context.Config.SetupGet(x => x.HygieneProcessUnmappedQueueEnabled).Returns(true);
+            context.Service.Process(new[] { context.QueueItem });
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("paused");
+            context.DownloadClient.Verify(x => x.RemoveItem(It.IsAny<DownloadClientItem>(), It.IsAny<bool>()), Times.Never);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void unmapped_removal_recovers_its_final_journal_write_without_repeating_client_or_media_actions(bool anotherClient)
+        {
+            var context = new ActionContext(MediaKind.Movies, true);
+            var action = new HygieneAction
+            {
+                Id = 21, DownloadClientId = context.QueueItem.DownloadClientId, DownloadId = context.QueueItem.DownloadId,
+                WithoutContent = true, ReasonCode = "client-failed", Status = "failed", Checkpoint = "client-removed",
+                ClientRemovalStatus = "request-returned", SourceDeletionStatus = "unverified"
+            };
+            context.Actions.Add(action);
+            TrackedDownload other = null;
+            if (anotherClient)
+            {
+                other = new TrackedDownload
+                {
+                    DownloadClient = action.DownloadClientId + 1, DownloadItem = new DownloadClientItem { DownloadId = action.DownloadId }
+                };
+            }
+
+            context.TrackedDownloads.Setup(item => item.Find(action.DownloadId)).Returns(other);
+            context.Service.Process(Array.Empty<QueueItem>());
+            action.Status.Should().Be("completed");
+            action.ReplacementSearchStatus.Should().Be("skipped");
+            action.ClientRemovalStatus.Should().Be("request-returned");
+            action.SourceDeletionStatus.Should().Be("unverified");
+            context.DownloadClient.Verify(item => item.RemoveItem(It.IsAny<DownloadClientItem>(), It.IsAny<bool>()), Times.Never);
+            context.FailedDownloads.Verify(item => item.MarkAsFailed(It.IsAny<TrackedDownload>(), It.IsAny<bool>()), Times.Never);
+            context.TrackedDownloads.Verify(item => item.StopTracking(It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public void content_action_rechecks_policy_after_listing_the_current_client_job()
+        {
+            var context = new ActionContext(MediaKind.Movies, true);
+            context.UseContentAction(true);
+            context.DownloadClient.Setup(item => item.GetItems()).Returns(() =>
+            {
+                context.ContentDecisions.Setup(item => item.Evaluate(It.IsAny<IEnumerable<QueueItem>>())).Returns(new List<HygieneContentAssessment>());
+                return new[] { context.TrackedDownload.DownloadItem };
+            });
+            context.Service.Process(new[] { context.QueueItem });
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("paused");
+            context.DownloadClient.Verify(item => item.RemoveItem(It.IsAny<DownloadClientItem>(), It.IsAny<bool>()), Times.Never);
+            context.FailedDownloads.Verify(item => item.MarkAsFailed(It.IsAny<TrackedDownload>(), It.IsAny<bool>()), Times.Never);
+        }
+
         private sealed class ActionContext
         {
             public List<HygieneAction> Actions { get; } = new();
             public bool GateEnabled { get; set; }
+            public Mock<IConfigService> Config { get; } = new();
             public bool ContentEnabled { get; set; }
             public QueueItem QueueItem { get; }
             public TrackedDownload TrackedDownload { get; }
@@ -1082,6 +1226,7 @@ namespace NzbDrone.Core.Test.QueueTests
                 QueueItem.Protocol = NzbDrone.Core.Indexers.DownloadProtocol.Torrent;
                 QueueItem.RemoteRelease = new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
                 {
+                    Movie = new NzbDrone.Core.Movies.Movie { Id = 107 },
                     Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
                     {
                         IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Public
@@ -1116,6 +1261,11 @@ namespace NzbDrone.Core.Test.QueueTests
                 {
                     DownloadId = "test-download",
                     DownloadClientDownloadingMetadata = reasonCode == "download-metadata",
+                    DownloadClientStalled = reasonCode == "download-stalled",
+                    DownloadRateBytesPerSecond = 1024,
+                    TotalSize = 10000,
+                    RemainingSize = 1000,
+                    Status = isStalledOrSlow ? DownloadItemStatus.Downloading : DownloadItemStatus.Failed,
                     CanBeRemoved = !isStalledOrSlow,
                     DownloadClientInfo = new DownloadClientItemClientInfo
                     {
@@ -1133,16 +1283,14 @@ namespace NzbDrone.Core.Test.QueueTests
                     Title = "Synthetic recovery proof",
                     Status = isStalledOrSlow ? QueueStatus.Downloading : QueueStatus.Failed,
                     Protocol = isStalledOrSlow ? NzbDrone.Core.Indexers.DownloadProtocol.Torrent : NzbDrone.Core.Indexers.DownloadProtocol.Usenet,
-                    RemoteRelease = isStalledOrSlow
-                        ? new NzbDrone.Core.Movies.Parser.Model.RemoteMovie
-                        {
-                            Release = new NzbDrone.Core.Parser.Model.ReleaseInfo
-                            {
-                                IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Public
-                            }
-                        }
-                        : null
+                    RemoteRelease = kind switch
+                    {
+                        MediaKind.Movies => new NzbDrone.Core.Movies.Parser.Model.RemoteMovie { Movie = new NzbDrone.Core.Movies.Movie { Id = 107 } },
+                        MediaKind.Tv => new NzbDrone.Core.Tv.Parser.Model.RemoteEpisode { Series = new Series { Id = 107 }, Episodes = new List<Episode> { new() { Id = 108 } } },
+                        _ => new NzbDrone.Core.Music.Parser.Model.RemoteAlbum { Artist = new NzbDrone.Core.Music.Artist { Id = 107 }, Albums = new List<NzbDrone.Core.Music.Album> { new() { Id = 108 } } }
+                    }
                 };
+                QueueItem.RemoteRelease.Release = new NzbDrone.Core.Parser.Model.ReleaseInfo { IndexerPrivacy = NzbDrone.Core.Indexers.IndexerPrivacy.Public };
                 TrackedDownload = new TrackedDownload
                 {
                     DownloadClient = 4,
@@ -1185,7 +1333,7 @@ namespace NzbDrone.Core.Test.QueueTests
                     .Returns((IEnumerable<QueueItem> queue) => queue.Any()
                         ? new List<HygieneQueueAssessment> { Assessment }
                         : new List<HygieneQueueAssessment>());
-                var config = new Mock<IConfigService>();
+                var config = Config;
                 config.SetupGet(x => x.HygieneActionsEnabled).Returns(() => GateEnabled);
                 config.SetupGet(x => x.HygieneContentActionsEnabled).Returns(() => ContentEnabled);
                 var actionRepository = new Mock<IHygieneActionRepository>();
@@ -1219,6 +1367,8 @@ namespace NzbDrone.Core.Test.QueueTests
                     failedDownloadService ?? FailedDownloads.Object,
                     CommandQueue.Object,
                     DownloadHistory.Object,
+                    new Mock<IHygieneConnectivityService>().Object,
+                    new Mock<IHygieneEventService>().Object,
                     TestLogger);
             }
         }

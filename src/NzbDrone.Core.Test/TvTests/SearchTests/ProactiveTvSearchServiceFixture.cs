@@ -24,7 +24,9 @@ namespace NzbDrone.Core.Test.TvTests.SearchTests
         [SetUp]
         public void Setup()
         {
+            Mocker.GetMock<IEpisodeService>().Setup(service => service.GetEpisode(It.IsAny<int>())).Returns<int>(id => new Episode { Id = id, SeriesId = 1 });
             _runs.Clear();
+            HygieneSearchTestHarness.Use<TvHygieneSearchSource>(Mocker);
             Mocker.GetMock<IConfigService>().SetupGet(x => x.ProactiveTvActiveDownloadLimit).Returns(5);
             Mocker.GetMock<IConfigService>().SetupGet(x => x.ProactiveTvRecentGrabHours).Returns(24);
             Mocker.GetMock<IProactiveTvSearchActivityRepository>()
@@ -132,7 +134,7 @@ namespace NzbDrone.Core.Test.TvTests.SearchTests
             Subject.Execute(new ProactiveTvSearchCommand());
 
             _runs.Should().ContainSingle().Which.Outcome.Should().Be("paused");
-            _runs[0].Reason.Should().Contain("Active download limit reached (1/1)");
+            _runs[0].Reason.Should().Be("active-download-limit");
             Mocker.GetMock<ISearchForReleases>().Verify(x => x.BoundedEpisodeSearch(It.IsAny<Episode>()), Times.Never());
         }
 

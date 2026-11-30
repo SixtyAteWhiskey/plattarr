@@ -32,7 +32,11 @@ namespace NzbDrone.Core.Upstream
         private static readonly HashSet<string> MovieNamedClients = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "QBittorrent",
-            "Sabnzbd"
+            "Sabnzbd",
+            "Deluge",
+            "Transmission",
+            "RTorrent",
+            "UTorrent"
         };
 
         public static bool Handles(string implementation)

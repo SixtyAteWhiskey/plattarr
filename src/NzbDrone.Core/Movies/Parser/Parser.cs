@@ -247,24 +247,25 @@ namespace NzbDrone.Core.Movies.Parser
 
                             if (result != null)
                             {
-                                // TODO: Add tests for this!
-                                var simpleReleaseTitle = SimpleReleaseTitleRegex.Replace(releaseTitle, string.Empty);
+                                var simpleReleaseTitle = releaseTitle;
 
                                 var simpleTitleReplaceString = match[0].Groups["title"].Success ? match[0].Groups["title"].Value : result.PrimaryMovieTitle;
 
                                 if (simpleTitleReplaceString.IsNotNullOrWhiteSpace())
                                 {
-                                    if (match[0].Groups["title"].Success)
+                                    // Match coordinates belong to simpleTitle, whose prefixes,
+                                    // quality tokens, and punctuation may differ from releaseTitle.
+                                    // Locate the actual text before removing punctuation so that
+                                    // cleanup cannot shift the span or truncate release metadata.
+                                    var titleIndex = simpleReleaseTitle.IndexOf(simpleTitleReplaceString, StringComparison.Ordinal);
+                                    if (titleIndex >= 0)
                                     {
-                                        simpleReleaseTitle = simpleReleaseTitle.Remove(match[0].Groups["title"].Index, match[0].Groups["title"].Length)
-                                                                               .Insert(match[0].Groups["title"].Index, simpleTitleReplaceString.Contains('.') ? "A.Movie" : "A Movie");
-                                    }
-                                    else
-                                    {
-                                        simpleReleaseTitle = simpleReleaseTitle.Replace(simpleTitleReplaceString, simpleTitleReplaceString.Contains('.') ? "A.Movie" : "A Movie");
+                                        simpleReleaseTitle = simpleReleaseTitle.Remove(titleIndex, simpleTitleReplaceString.Length)
+                                                                               .Insert(titleIndex, simpleTitleReplaceString.Contains('.') ? "A.Movie" : "A Movie");
                                     }
                                 }
 
+                                simpleReleaseTitle = SimpleReleaseTitleRegex.Replace(simpleReleaseTitle, string.Empty);
                                 result.ReleaseGroup = ReleaseGroupParser.ParseReleaseGroup(simpleReleaseTitle);
 
                                 var subGroup = GetSubGroup(match);

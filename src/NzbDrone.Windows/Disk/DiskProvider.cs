@@ -166,6 +166,8 @@ namespace NzbDrone.Windows.Disk
             return 0;
         }
 
+        public override FileLinkInfo GetFileLinkInfo(string path) => FileLinkInformation.Read(path);
+
         public override bool TryCreateHardLink(string source, string destination)
         {
             try

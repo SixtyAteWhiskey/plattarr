@@ -17,7 +17,7 @@ using NzbDrone.Core.Validation;
 
 namespace NzbDrone.Core.Download.Clients.Sabnzbd
 {
-    public class Sabnzbd : UsenetClientBase<SabnzbdSettings>, IHygieneFileClient, IHygieneCategoryClient
+    public partial class Sabnzbd : UsenetClientBase<SabnzbdSettings>, IHygieneFileClient, IHygieneCategoryClient
     {
         private readonly ISabnzbdProxy _proxy;
 

@@ -44,28 +44,58 @@ namespace NzbDrone.Core.Hygiene
                 return new List<HygieneContentAssessment>();
             }
 
-            string patterns;
+            List<HygieneContentMediaPolicy> policies;
             try
             {
-                patterns = _sources.Load(_config.HygieneContentPatterns, _config.HygieneContentPatternSource);
-                HygieneContentPolicy.Validate(patterns, _config.HygieneContentListType, true);
+                policies = HygieneContentMediaPolicy.Read(_config);
             }
             catch (Exception)
             {
-                return items.Select(x => new HygieneContentAssessment
+                return items.Select(item => new HygieneContentAssessment
                 {
-                    QueueId = x.Id, Title = x.Title, Status = "patterns-unavailable",
-                    Explanation = "The content pattern list could not be loaded or is invalid."
+                    QueueId = item.Id, Title = item.Title, Status = "patterns-unavailable",
+                    Explanation = "The saved media content policies are invalid. Review Content settings."
                 }).ToList();
             }
 
+            var loaded = new Dictionary<int, (string Patterns, string ListType, bool Enabled, bool Failed)>();
             var results = new List<HygieneContentAssessment>();
             foreach (var item in items)
             {
                 HygieneContentAssessment assessment;
+                var mediaKind = (int?)(item.RemoteRelease?.Kind ?? item.Kind) ?? 0;
+                if (!loaded.TryGetValue(mediaKind, out var policy))
+                {
+                    var custom = policies.SingleOrDefault(value => value.MediaKind == mediaKind);
+                    policy = (null, custom?.ListType ?? _config.HygieneContentListType, custom?.Enabled ?? true, false);
+                    if (policy.Enabled)
+                    {
+                        try
+                        {
+                            policy.Patterns = _sources.Load(custom?.Patterns ?? _config.HygieneContentPatterns,
+                                custom?.PatternSource ?? _config.HygieneContentPatternSource);
+                            HygieneContentPolicy.Validate(policy.Patterns, policy.ListType, true);
+                        }
+                        catch (Exception)
+                        {
+                            policy.Failed = true;
+                        }
+                    }
+
+                    loaded[mediaKind] = policy;
+                }
+
                 try
                 {
-                    if (_clients.Get(item.DownloadClientId) is not IHygieneFileClient client)
+                    if (!policy.Enabled)
+                    {
+                        assessment = new HygieneContentAssessment { Status = "inspection-disabled", Explanation = "Content inspection is disabled for this media kind." };
+                    }
+                    else if (policy.Failed)
+                    {
+                        assessment = new HygieneContentAssessment { Status = "patterns-unavailable", Explanation = "The content pattern list could not be loaded or is invalid." };
+                    }
+                    else if (_clients.Get(item.DownloadClientId) is not IHygieneFileClient client)
                     {
                         assessment = new HygieneContentAssessment
                         {
@@ -77,10 +107,10 @@ namespace NzbDrone.Core.Hygiene
                     {
                         assessment = HygieneContentPolicy.Inspect(
                             client.GetHygieneFileNames(item.DownloadId),
-                            patterns,
-                            _config.HygieneContentListType,
+                            policy.Patterns,
+                            policy.ListType,
                             _config.HygieneContentDeleteIfAnyFileBlocked);
-                        if (_config.HygieneContentListType == "allowlist" && !client.CanUseHygieneAllowlist)
+                        if (policy.ListType == "allowlist" && !client.CanUseHygieneAllowlist)
                         {
                             assessment.Status = "unsupported-allowlist";
                             assessment.Explanation = "This client lists NZB file entries, which cannot verify unpacked content against an allowlist.";
@@ -113,6 +143,11 @@ namespace NzbDrone.Core.Hygiene
 
         private string ActionHold(QueueItem item, HygieneContentAssessment assessment)
         {
+            if (item.HygieneInternetUnavailable)
+            {
+                return "Content actions are paused until the Internet connectivity check succeeds.";
+            }
+
             if (item.DownloadClientNetworkUnavailable)
             {
                 return "Content actions are paused until the download client's network connection can be verified.";
@@ -129,14 +164,29 @@ namespace NzbDrone.Core.Hygiene
                 return "Automatic content actions are disabled.";
             }
 
-            if (item.RemoteRelease?.Kind == null || item.TrackedDownloadState == NzbDrone.Core.Download.TrackedDownloads.TrackedDownloadState.Ignored)
+            if ((!HygieneDownloadIdentity.HasContent(item.RemoteRelease) && !_config.HygieneProcessUnmappedContentEnabled) || item.TrackedDownloadState == NzbDrone.Core.Download.TrackedDownloads.TrackedDownloadState.Ignored)
             {
                 return "The download is not a tracked media item.";
             }
 
-            if (item.Protocol == DownloadProtocol.Torrent && item.RemoteRelease?.Release?.IndexerPrivacy != IndexerPrivacy.Public)
+            if (HygieneRuleSafeguards.Ignored(item, _config.HygieneContentIgnoredDownloads))
             {
-                return "Private or unverified torrent releases require manual review.";
+                return "This download matches a content ignore value.";
+            }
+
+            if (item.Protocol == DownloadProtocol.Torrent)
+            {
+                var privacy = HygieneDownloadIdentity.Privacy(item);
+                if (privacy == null || (privacy != IndexerPrivacy.Public &&
+                    _config.HygieneContentPrivateAction is not ("skip-files" or "remove")))
+                {
+                    return "Private or unverified torrent releases require manual review.";
+                }
+
+                if (privacy != IndexerPrivacy.Public && assessment.WouldRemoveDownload && _config.HygieneContentPrivateAction != "remove")
+                {
+                    return "Private-torrent settings allow file skipping only. Whole-download removal is held.";
+                }
             }
 
             var completed = _actions.FindLatest(item.DownloadClientId, item.DownloadId, "content-blocked");
@@ -147,6 +197,11 @@ namespace NzbDrone.Core.Hygiene
             }
 
             assessment.WouldAct = true;
+            if (!HygieneDownloadIdentity.HasContent(item.RemoteRelease) && assessment.WouldRemoveDownload)
+            {
+                return "Remove only this client job. No media identity is available for blocklisting or replacement search.";
+            }
+
             return assessment.WouldRemoveDownload
                 ? "The executor will remove the client job, blocklist the release, and apply the configured replacement search."
                 : "The executor will mark only the blocked files as not to download.";

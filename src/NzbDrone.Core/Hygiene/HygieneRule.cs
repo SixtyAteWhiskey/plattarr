@@ -6,6 +6,9 @@ namespace NzbDrone.Core.Hygiene
     // Enabled turns on monitoring and eligibility; cleanup execution has its own gate.
     public class HygieneRule : ModelBase
     {
+        public string Name { get; set; } = string.Empty;
+        public int Priority { get; set; }
+        public string AppliesTo { get; set; } = "all";
         public string ReasonCode { get; set; }
         public int MediaKind { get; set; }
         public int DownloadClientId { get; set; }

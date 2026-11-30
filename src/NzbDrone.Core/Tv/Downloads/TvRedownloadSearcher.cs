@@ -38,7 +38,7 @@ namespace NzbDrone.Core.Tv.Downloads
             {
                 _logger.Debug("Failed download only contains one episode, searching again");
 
-                return _commandQueueManager.Push(new EpisodeSearchCommand(failure.ItemIds));
+                return QueueReplacement(new EpisodeSearchCommand(failure.ItemIds));
             }
 
             var seasonNumber = _episodeService.GetEpisode(failure.ItemIds[0]).SeasonNumber;
@@ -48,7 +48,7 @@ namespace NzbDrone.Core.Tv.Downloads
             {
                 _logger.Debug("Failed download was entire season, searching again");
 
-                return _commandQueueManager.Push(new SeasonSearchCommand
+                return QueueReplacement(new SeasonSearchCommand
                 {
                     SeriesId = failure.ParentId,
                     SeasonNumber = seasonNumber
@@ -57,7 +57,15 @@ namespace NzbDrone.Core.Tv.Downloads
 
             _logger.Debug("Failed download contains multiple episodes, probably a double episode, searching again");
 
-            return _commandQueueManager.Push(new EpisodeSearchCommand(failure.ItemIds));
+            return QueueReplacement(new EpisodeSearchCommand(failure.ItemIds));
+        }
+
+        private CommandModel QueueReplacement<TCommand>(TCommand command)
+            where TCommand : Command
+        {
+            command.IsReplacementSearch = true;
+            command.ReplacementMediaKind = (int)Kind;
+            return _commandQueueManager.Push(command, CommandPriority.High);
         }
     }
 }

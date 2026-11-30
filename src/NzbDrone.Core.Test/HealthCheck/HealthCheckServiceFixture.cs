@@ -113,6 +113,7 @@ namespace NzbDrone.Core.Test.HealthCheck
             var check = new DownloadClientConnectionCheck(
                 Mocker.GetMock<IProvideDownloadClient>().Object,
                 Mocker.GetMock<ILocalizationService>().Object,
+                Mocker.GetMock<NzbDrone.Core.Hygiene.IHygieneClientHealthCache>().Object,
                 TestLogger);
             Mocker.SetConstant<IEnumerable<IProvideHealthCheck>>(new IProvideHealthCheck[] { _healthCheck, check });
 

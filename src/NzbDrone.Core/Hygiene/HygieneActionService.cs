@@ -20,6 +20,7 @@ namespace NzbDrone.Core.Hygiene
         public int MediaKind { get; set; }
         public string ReasonCode { get; set; }
         public int RuleId { get; set; }
+        public bool WithoutContent { get; set; }
         public bool DeleteFilesOnFailure { get; set; }
         public bool SearchForReplacement { get; set; } = true;
         public string ContentActionMode { get; set; }
@@ -45,6 +46,7 @@ namespace NzbDrone.Core.Hygiene
     public interface IHygieneQueueActionService
     {
         void Process(IEnumerable<QueueItem> queue);
+        void ProcessScheduled(IEnumerable<QueueItem> queue, bool processQueue, bool processContent);
         List<HygieneAction> Recent(int limit = 100, int offset = 0);
     }
 
@@ -76,12 +78,14 @@ namespace NzbDrone.Core.Hygiene
         private readonly IHygieneQueueDecisionService _decisions;
         private readonly IHygieneContentDecisionService _contentDecisions;
         private readonly IHygieneActionRepository _actions;
+        private readonly IHygieneEventService _activity;
         private readonly IConfigService _config;
         private readonly ITrackedDownloadService _trackedDownloads;
         private readonly IProvideDownloadClient _downloadClients;
         private readonly IFailedDownloadService _failedDownloads;
         private readonly IManageCommandQueue _commandQueue;
         private readonly IDownloadHistoryService _history;
+        private readonly IHygieneConnectivityService _connectivity;
         private readonly Logger _logger;
 
         public HygieneQueueActionService(
@@ -94,6 +98,8 @@ namespace NzbDrone.Core.Hygiene
             IFailedDownloadService failedDownloads,
             IManageCommandQueue commandQueue,
             IDownloadHistoryService history,
+            IHygieneConnectivityService connectivity,
+            IHygieneEventService activity,
             Logger logger)
         {
             _decisions = decisions;
@@ -106,9 +112,16 @@ namespace NzbDrone.Core.Hygiene
             _commandQueue = commandQueue;
             _history = history;
             _logger = logger;
+            _activity = activity;
+            _connectivity = connectivity;
         }
 
         public void Process(IEnumerable<QueueItem> queue)
+        {
+            ProcessScheduled(queue, true, true);
+        }
+
+        public void ProcessScheduled(IEnumerable<QueueItem> queue, bool processQueue, bool processContent)
         {
             lock (_processLock)
             {
@@ -123,13 +136,13 @@ namespace NzbDrone.Core.Hygiene
                     return;
                 }
 
-                var queueActions = _decisions.Evaluate(queueItems).Where(x => x.WouldAct).ToList();
+                var queueActions = processQueue ? _decisions.Evaluate(queueItems).Where(x => x.WouldAct).ToList() : new List<HygieneQueueAssessment>();
                 foreach (var assessment in queueActions)
                 {
                     Execute(assessment, queueItems, resumed);
                 }
 
-                if (!_config.HygieneContentActionsEnabled)
+                if (!processContent || !_config.HygieneContentActionsEnabled)
                 {
                     return;
                 }
@@ -171,7 +184,7 @@ namespace NzbDrone.Core.Hygiene
 
         private void Execute(HygieneQueueAssessment assessment, IReadOnlyCollection<QueueItem> queue, ISet<int> alreadyResumed)
         {
-            if (assessment.Kind == null || assessment.RuleId == null)
+            if (assessment.RuleId == null)
             {
                 return;
             }
@@ -216,11 +229,12 @@ namespace NzbDrone.Core.Hygiene
             {
                 DownloadClientId = queueItem.DownloadClientId,
                 DownloadId = queueItem.DownloadId,
-                MediaKind = (int)assessment.Kind.Value,
+                MediaKind = (int?)assessment.Kind ?? 0,
+                WithoutContent = !HygieneDownloadIdentity.HasContent(queueItem.RemoteRelease),
                 ReasonCode = assessment.ReasonCode,
                 RuleId = assessment.RuleId ?? 0,
-                DeleteFilesOnFailure = currentAssessment.ActionMode != "category" && currentAssessment.DeleteFilesOnFailure,
-                SearchForReplacement = currentAssessment.ActionMode != "category" && currentAssessment.SearchForReplacement && !repeatGrab,
+                DeleteFilesOnFailure = currentAssessment.ActionMode == "remove" && currentAssessment.DeleteFilesOnFailure,
+                SearchForReplacement = currentAssessment.ActionMode != "category" && currentAssessment.SearchForReplacement && !repeatGrab && HygieneDownloadIdentity.HasContent(queueItem.RemoteRelease),
                 QueueActionMode = currentAssessment.ActionMode,
                 ReplacementSearchStatus = currentAssessment.ActionMode == "category" ? "skipped" : null,
                 Title = assessment.Title,
@@ -239,6 +253,7 @@ namespace NzbDrone.Core.Hygiene
             action.LastError = null;
             action.UpdatedAt = DateTime.UtcNow;
             _actions.SetFields(action, x => x.Status, x => x.LastError, x => x.UpdatedAt);
+            RecordCompleted(action);
 
             try
             {
@@ -259,7 +274,7 @@ namespace NzbDrone.Core.Hygiene
         private void ExecuteContent(HygieneContentAssessment assessment, IReadOnlyCollection<QueueItem> queue, ISet<int> alreadyResumed)
         {
             var queueItem = queue.SingleOrDefault(x => x.Id == assessment.QueueId);
-            if (queueItem?.RemoteRelease?.Kind == null)
+            if (queueItem == null)
             {
                 return;
             }
@@ -284,12 +299,13 @@ namespace NzbDrone.Core.Hygiene
             {
                 DownloadClientId = queueItem.DownloadClientId,
                 DownloadId = queueItem.DownloadId,
-                MediaKind = (int)queueItem.RemoteRelease.Kind,
+                MediaKind = (int?)(queueItem.RemoteRelease?.Kind ?? queueItem.Kind) ?? 0,
+                WithoutContent = !HygieneDownloadIdentity.HasContent(queueItem.RemoteRelease),
                 ReasonCode = "content-blocked",
                 RuleId = 0,
                 ContentActionMode = current.WouldRemoveDownload ? "remove" : "skip",
                 DeleteFilesOnFailure = current.WouldRemoveDownload && _config.HygieneContentDeleteSourceFiles,
-                SearchForReplacement = current.WouldRemoveDownload && !repeatGrab,
+                SearchForReplacement = current.WouldRemoveDownload && !repeatGrab && HygieneDownloadIdentity.HasContent(queueItem.RemoteRelease),
                 ReplacementSearchStatus = current.WouldRemoveDownload ? null : "skipped",
                 Title = queueItem.Title,
                 Status = Processing,
@@ -308,7 +324,7 @@ namespace NzbDrone.Core.Hygiene
                     throw new InvalidOperationException("The tracked download client identity changed.");
                 }
 
-                Continue(action, tracked, queueItem.RemoteRelease.Kind, queueItem);
+                Continue(action, tracked, queueItem.RemoteRelease?.Kind ?? queueItem.Kind, queueItem);
             }
             catch (Exception ex)
             {
@@ -338,7 +354,7 @@ namespace NzbDrone.Core.Hygiene
                 {
                     queueItem = queue.FirstOrDefault(x => x.DownloadClientId == action.DownloadClientId && x.DownloadId == action.DownloadId);
                     if (action.ContentActionMode == null
-                        ? !CanStart(queueItem, action.ReasonCode, action.RuleId, (MediaKind)action.MediaKind)
+                        ? !CanStart(queueItem, action.ReasonCode, action.RuleId, action.MediaKind == 0 ? null : (MediaKind)action.MediaKind)
                         : CurrentEligibleContent(queueItem, action.ContentActionMode == "remove" ? "remove-download" : "skip-blocked-files") == null)
                     {
                         Pause(action);
@@ -349,12 +365,15 @@ namespace NzbDrone.Core.Hygiene
                 var tracked = _trackedDownloads.Find(action.DownloadId);
                 if (tracked != null && !MatchesTrackedIdentity(tracked, action.DownloadClientId, action.DownloadId))
                 {
-                    if (action.Checkpoint is ReplacementRequested or ReplacementSkipped or "files-skipped" or "category-changed")
+                    if (action.Checkpoint is ReplacementRequested or ReplacementSkipped or "files-skipped" or "category-changed" ||
+                        (action.WithoutContent && action.Checkpoint == ClientRemoved))
                     {
+                        CompleteUnmappedRemoval(action);
                         action.Status = Completed;
                         action.LastError = null;
                         action.UpdatedAt = DateTime.UtcNow;
                         _actions.SetFields(action, x => x.Status, x => x.LastError, x => x.UpdatedAt);
+                        RecordCompleted(action);
                     }
                     else
                     {
@@ -366,12 +385,15 @@ namespace NzbDrone.Core.Hygiene
 
                 if (tracked == null)
                 {
-                    if (action.Checkpoint is ReplacementRequested or ReplacementSkipped or "files-skipped" or "category-changed")
+                    if (action.Checkpoint is ReplacementRequested or ReplacementSkipped or "files-skipped" or "category-changed" ||
+                        (action.WithoutContent && action.Checkpoint == ClientRemoved))
                     {
+                        CompleteUnmappedRemoval(action);
                         action.Status = Completed;
                         action.LastError = null;
                         action.UpdatedAt = DateTime.UtcNow;
                         _actions.SetFields(action, x => x.Status, x => x.LastError, x => x.UpdatedAt);
+                        RecordCompleted(action);
                     }
 
                     continue;
@@ -384,7 +406,8 @@ namespace NzbDrone.Core.Hygiene
                     action.LastError = null;
                     action.UpdatedAt = DateTime.UtcNow;
                     _actions.SetFields(action, x => x.Status, x => x.LastError, x => x.UpdatedAt);
-                    Continue(action, tracked, (MediaKind)action.MediaKind, queueItem);
+                    RecordCompleted(action);
+                    Continue(action, tracked, action.MediaKind == 0 ? null : (MediaKind)action.MediaKind, queueItem);
                 }
                 catch (Exception ex)
                 {
@@ -397,7 +420,7 @@ namespace NzbDrone.Core.Hygiene
 
         private void Continue(HygieneAction action, TrackedDownload tracked, MediaKind? kind, QueueItem queueItem)
         {
-            if (!GateIsOpen(action))
+            if (!GateIsOpen(action) || _connectivity.IsUnavailable(true))
             {
                 return;
             }
@@ -412,6 +435,13 @@ namespace NzbDrone.Core.Hygiene
                 action.Status = Completed;
                 action.UpdatedAt = DateTime.UtcNow;
                 _actions.SetFields(action, x => x.Status, x => x.UpdatedAt);
+                RecordCompleted(action);
+                return;
+            }
+
+            if (action.WithoutContent)
+            {
+                ContinueWithoutContent(action, tracked, kind, queueItem);
                 return;
             }
 
@@ -424,7 +454,7 @@ namespace NzbDrone.Core.Hygiene
             if (tracked == null || tracked.Kind != kind || tracked.State == TrackedDownloadState.Ignored ||
                 tracked.DownloadItem == null || (isStalledOrSlowReason && !isStalledOrSlowTorrent) ||
                 (!tracked.DownloadItem.CanBeRemoved && !isStalledOrSlowTorrent && !isWarningTorrent &&
-                 action.ContentActionMode == null && action.QueueActionMode != "category"))
+                 action.ContentActionMode == null && action.QueueActionMode is not ("category" or "keep")))
             {
                 throw new InvalidOperationException("The tracked download is no longer eligible for removal.");
             }
@@ -440,7 +470,10 @@ namespace NzbDrone.Core.Hygiene
             if (tracked.Protocol == NzbDrone.Core.Indexers.DownloadProtocol.Torrent &&
                 (privacy == null ||
                  (privacy != NzbDrone.Core.Indexers.IndexerPrivacy.Public &&
-                  (action.ContentActionMode != null || action.QueueActionMode == null))))
+                  (action.ContentActionMode != null
+                      ? _config.HygieneContentPrivateAction is not ("skip-files" or "remove") ||
+                        (action.ContentActionMode == "remove" && _config.HygieneContentPrivateAction != "remove")
+                      : action.QueueActionMode == null))))
             {
                 throw new InvalidOperationException("Private or unverified torrent releases require manual review.");
             }
@@ -493,15 +526,37 @@ namespace NzbDrone.Core.Hygiene
 
                 var clientItem = clientItems.FirstOrDefault(x => x.DownloadId == tracked.DownloadItem.DownloadId);
 
+                if (clientItem != null)
+                {
+                    queueItem = HygieneDownloadIdentity.WithCurrentClientState(queueItem, clientItem);
+                    var freshAssessment = action.ContentActionMode == null
+                        ? CurrentEligibleAssessment(queueItem, action.ReasonCode, action.RuleId, kind)
+                        : null;
+                    var freshContent = action.ContentActionMode == null ? null :
+                        CurrentEligibleContent(queueItem, action.ContentActionMode == "remove" ? "remove-download" : "skip-blocked-files");
+                    if ((freshAssessment == null && freshContent == null) ||
+                        (freshAssessment != null && freshAssessment.ActionMode != (action.QueueActionMode ?? "remove")))
+                    {
+                        Pause(action);
+                        return;
+                    }
+
+                    currentAssessment = freshAssessment;
+                    contentAssessment = freshContent;
+                    action.DeleteFilesOnFailure &= currentAssessment?.DeleteFilesOnFailure ?? _config.HygieneContentDeleteSourceFiles;
+                    action.SearchForReplacement &= currentAssessment?.SearchForReplacement ?? true;
+                    _actions.SetFields(action, item => item.DeleteFilesOnFailure, item => item.SearchForReplacement);
+                }
+
                 // Recheck the fresh client snapshot before any destructive request.
                 // The connection may have failed after the queue preview was built.
-                if (clientItem?.DownloadClientNetworkUnavailable == true)
+                if (clientItem?.DownloadClientNetworkUnavailable == true || _connectivity.IsUnavailable(true))
                 {
                     Pause(action);
                     return;
                 }
 
-                if (currentAssessment != null && clientItem != null && HygieneRuleSafeguards.Ignored(
+                if (clientItem != null && HygieneRuleSafeguards.Ignored(
                     new QueueItem
                     {
                         DownloadId = clientItem.DownloadId,
@@ -510,7 +565,7 @@ namespace NzbDrone.Core.Hygiene
                         DownloadTracker = clientItem.Tracker,
                         DownloadClient = clientItem.DownloadClientInfo?.Name
                     },
-                    currentAssessment.IgnoredDownloads))
+                    currentAssessment?.IgnoredDownloads ?? _config.HygieneContentIgnoredDownloads))
                 {
                     Pause(action);
                     return;
@@ -551,6 +606,7 @@ namespace NzbDrone.Core.Hygiene
                     action.Status = Completed;
                     action.UpdatedAt = DateTime.UtcNow;
                     _actions.SetFields(action, x => x.Status, x => x.UpdatedAt);
+                    RecordCompleted(action);
                     return;
                 }
 
@@ -582,10 +638,24 @@ namespace NzbDrone.Core.Hygiene
                     action.Status = Completed;
                     action.UpdatedAt = DateTime.UtcNow;
                     _actions.SetFields(action, x => x.Status, x => x.UpdatedAt);
+                    RecordCompleted(action);
                     return;
                 }
 
-                if (clientItem != null)
+                if (action.QueueActionMode == "keep")
+                {
+                    if (clientItem == null)
+                    {
+                        Pause(action);
+                        return;
+                    }
+
+                    action.ClientRemovalStatus = "kept-in-client";
+                    action.SourceDeletionStatus = "not-requested";
+                    action.DeleteFilesOnFailure = false;
+                    _actions.SetFields(action, x => x.ClientRemovalStatus, x => x.SourceDeletionStatus, x => x.DeleteFilesOnFailure);
+                }
+                else if (clientItem != null)
                 {
                     try
                     {
@@ -629,10 +699,10 @@ namespace NzbDrone.Core.Hygiene
                     _actions.SetFields(action, x => x.ClientRemovalStatus, x => x.SourceDeletionStatus);
                 }
 
-                SetCheckpoint(action, ClientRemoved);
+                SetCheckpoint(action, action.QueueActionMode == "keep" ? "client-kept" : ClientRemoved);
             }
 
-            if (action.Checkpoint == ClientRemoved)
+            if (action.Checkpoint is ClientRemoved or "client-kept")
             {
                 if (!GateIsOpen(action))
                 {
@@ -652,6 +722,11 @@ namespace NzbDrone.Core.Hygiene
                 }
 
                 var failure = _failedDownloads.MarkAsFailed(tracked, !action.SearchForReplacement);
+                if (failure == null && action.QueueActionMode == "keep")
+                {
+                    throw new InvalidOperationException("The retained client job could not be linked to a media failure record.");
+                }
+
                 if (failure != null)
                 {
                     action.ReplacementTargetIds = string.Join(",", failure.ItemIds.Distinct().OrderBy(id => id));
@@ -695,8 +770,145 @@ namespace NzbDrone.Core.Hygiene
                 action.Status = Completed;
                 action.UpdatedAt = DateTime.UtcNow;
                 _actions.SetFields(action, x => x.Status, x => x.UpdatedAt);
+                RecordCompleted(action);
                 _logger.Info("Hygiene recovered journal action {0} in {1} (reason: {2})", action.Id, kind, action.ReasonCode);
             }
+        }
+
+        private void ContinueWithoutContent(HygieneAction action, TrackedDownload tracked, MediaKind? kind, QueueItem queueItem)
+        {
+            if (tracked == null || tracked.State == TrackedDownloadState.Ignored ||
+                HygieneDownloadIdentity.HasContent(tracked.RemoteRelease) ||
+                (action.ContentActionMode == null ? !_config.HygieneProcessUnmappedQueueEnabled :
+                    !_config.HygieneProcessUnmappedContentEnabled || !_config.HygieneContentActionsEnabled))
+            {
+                Pause(action);
+                return;
+            }
+
+            if (action.Checkpoint == Prepared)
+            {
+                var client = _downloadClients.Get(action.DownloadClientId);
+                var fresh = client?.GetItems()?.SingleOrDefault(item => string.Equals(item.DownloadId, action.DownloadId, StringComparison.OrdinalIgnoreCase));
+                if (queueItem == null || fresh == null || fresh.DownloadClientNetworkUnavailable || _connectivity.IsUnavailable(true))
+                {
+                    Pause(action);
+                    return;
+                }
+
+                if (tracked.Protocol == NzbDrone.Core.Indexers.DownloadProtocol.Torrent)
+                {
+                    var privacy = (client as IHygieneInventoryClient)?.GetHygieneTransfers()?.SingleOrDefault(item =>
+                        string.Equals(item.DownloadId, action.DownloadId, StringComparison.OrdinalIgnoreCase))?.IsPrivate;
+                    if (privacy == null || privacy != (HygieneDownloadIdentity.Privacy(queueItem) is NzbDrone.Core.Indexers.IndexerPrivacy.Private or NzbDrone.Core.Indexers.IndexerPrivacy.SemiPrivate))
+                    {
+                        Pause(action);
+                        return;
+                    }
+                }
+
+                queueItem = HygieneDownloadIdentity.WithCurrentClientState(queueItem, fresh);
+                var current = action.ContentActionMode == null ? CurrentEligibleAssessment(queueItem, action.ReasonCode, action.RuleId, kind) : null;
+                var content = action.ContentActionMode != null ? CurrentEligibleContent(queueItem, action.ContentActionMode == "remove" ? "remove-download" : "skip-blocked-files") : null;
+                if ((current == null && content == null) || (current != null && current.ActionMode != action.QueueActionMode) ||
+                    HygieneRuleSafeguards.Ignored(
+                    new QueueItem
+                    {
+                        DownloadId = fresh.DownloadId, DownloadCategory = fresh.Category, DownloadTags = fresh.Tags,
+                        DownloadTracker = fresh.Tracker, DownloadClient = fresh.DownloadClientInfo?.Name
+                    },
+                    current?.IgnoredDownloads ?? _config.HygieneContentIgnoredDownloads))
+                {
+                    Pause(action);
+                    return;
+                }
+
+                if (action.QueueActionMode == "category")
+                {
+                    if (!kind.HasValue || client is not IHygieneCategoryClient category ||
+                        category.ChangeToPostImportCategory(action.DownloadId, kind.Value) != "observed-category")
+                    {
+                        throw new InvalidOperationException("The post-import category was not verified.");
+                    }
+
+                    SetCheckpoint(action, "category-changed");
+                }
+                else if (action.ContentActionMode == "skip")
+                {
+                    if (client is not IHygieneFileClient files ||
+                        files.SkipHygieneFiles(action.DownloadId, content.BlockedFiles, content.AllowedFiles) != "observed-skipped")
+                    {
+                        throw new InvalidOperationException("Blocked file priorities were not verified.");
+                    }
+
+                    SetCheckpoint(action, "files-skipped");
+                }
+                else
+                {
+                    action.DeleteFilesOnFailure &= current?.DeleteFilesOnFailure ?? _config.HygieneContentDeleteSourceFiles;
+                    _actions.SetFields(action, item => item.DeleteFilesOnFailure);
+                    if (client is IReportDownloadRemovalEvidence reporting)
+                    {
+                        var evidence = reporting.RemoveItemWithEvidence(fresh, action.DeleteFilesOnFailure);
+                        action.ClientRemovalStatus = evidence.ClientStatus;
+                        action.SourceDeletionStatus = action.DeleteFilesOnFailure ? evidence.SourceStatus : "not-requested";
+                    }
+                    else
+                    {
+                        client.RemoveItem(fresh, action.DeleteFilesOnFailure);
+                        action.ClientRemovalStatus = "request-returned";
+                        action.SourceDeletionStatus = action.DeleteFilesOnFailure ? "unverified" : "not-requested";
+                    }
+
+                    _actions.SetFields(action, item => item.ClientRemovalStatus, item => item.SourceDeletionStatus);
+                    if (action.ClientRemovalStatus == "still-listed")
+                    {
+                        throw new InvalidOperationException("The download client still lists the job after removal.");
+                    }
+
+                    SetCheckpoint(action, ClientRemoved);
+                }
+            }
+
+            if (action.Checkpoint != "files-skipped")
+            {
+                _trackedDownloads.StopTracking(action.DownloadId);
+            }
+
+            action.SearchForReplacement = false;
+            action.ReplacementSearchStatus = "skipped";
+            action.RecoveryPath = "No media match was available. No media blocklist or replacement search was requested.";
+            action.Status = Completed;
+            action.UpdatedAt = DateTime.UtcNow;
+            _actions.SetFields(action, item => item.Status, item => item.UpdatedAt, item => item.SearchForReplacement, item => item.ReplacementSearchStatus, item => item.RecoveryPath);
+            RecordCompleted(action);
+        }
+
+        private void CompleteUnmappedRemoval(HygieneAction action)
+        {
+            if (action.WithoutContent && action.Checkpoint == ClientRemoved)
+            {
+                action.SearchForReplacement = false;
+                action.ReplacementSearchStatus = "skipped";
+                action.RecoveryPath = "No media match was available. No media blocklist or replacement search was requested.";
+                _actions.SetFields(action, item => item.SearchForReplacement, item => item.ReplacementSearchStatus, item => item.RecoveryPath);
+            }
+        }
+
+        private void RecordCompleted(HygieneAction action)
+        {
+            if (action.Status != Completed)
+            {
+                return;
+            }
+
+            var eventType = action.Checkpoint == "files-skipped" ? "FilesSkipped" :
+                action.Checkpoint == "category-changed" ? "CategoryChanged" : "QueueItemDeleted";
+            _activity.Record(new HygieneEventEntry
+            {
+                DeduplicationKey = $"queue-action:{action.Id}", EventType = eventType,
+                MediaKind = action.MediaKind, ReferenceId = action.Id, Reason = action.ReasonCode
+            });
         }
 
         private void RecordFailure(HygieneAction action, Exception ex)
@@ -782,6 +994,7 @@ namespace NzbDrone.Core.Hygiene
             action.LastError = null;
             action.UpdatedAt = DateTime.UtcNow;
             _actions.SetFields(action, x => x.Status, x => x.LastError, x => x.UpdatedAt);
+            RecordCompleted(action);
         }
 
         private static bool MatchesTrackedIdentity(TrackedDownload tracked, int downloadClientId, string downloadId)

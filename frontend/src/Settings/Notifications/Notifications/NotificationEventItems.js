@@ -15,6 +15,8 @@ function NotificationEventItems(props) {
   } = props;
 
   const {
+    hygieneEvents,
+    supportsOnHygiene,
     onGrab,
     onDownload,
     onUpgrade,
@@ -52,11 +54,50 @@ function NotificationEventItems(props) {
 
   return (
     <FormGroup>
-      <FormLabel name="onGrab">{translate('NotificationTriggers')}</FormLabel>
+      <FormLabel component="div">{translate('NotificationTriggers')}</FormLabel>
       <div>
         <FormInputHelpText
           text={translate('NotificationTriggersHelpText')}
           link="https://github.com/SixtyAteWhiskey/plattarr/blob/develop/docs/first-run.md"
+        />
+        <FormLabel name="hygieneEvents">Hygiene events</FormLabel>
+        <FormInputGroup
+          type={inputTypes.SELECT}
+          name="hygieneEvents"
+          id="hygieneEvents"
+          helpText="Choose which Hygiene events this provider receives. These summarize system activity across all media; media tags do not filter them. No paths, client addresses, or download hashes are sent."
+          isDisabled={!supportsOnHygiene?.value}
+          values={[
+            { key: 'FailedImportStrike', value: 'Failed import strike' },
+            { key: 'StalledStrike', value: 'Stalled strike' },
+            { key: 'SlowSpeedStrike', value: 'Slow download strike' },
+            { key: 'SlowTimeStrike', value: 'Download time limit strike' },
+            { key: 'DownloadingMetadataStrike', value: 'Metadata strike' },
+            { key: 'ErroredStrike', value: 'Errored download strike' },
+            { key: 'WarningStrike', value: 'Warning strike' },
+            { key: 'UnstableStrike', value: 'Repeated slow or stalled strike' },
+            { key: 'DeadTorrentStrike', value: 'Dead tracker strike' },
+            { key: 'StrikeReset', value: 'Download recovered' },
+            { key: 'ResumeRequested', value: 'Resume requested' },
+            { key: 'ResumeFailed', value: 'Resume failed' },
+            { key: 'QueueItemDeleted', value: 'Queue download removed' },
+            { key: 'DownloadCleaned', value: 'Completed download removed' },
+            { key: 'DownloadStopped', value: 'Torrent stopped' },
+            { key: 'CategoryChanged', value: 'Category or tag changed' },
+            { key: 'FilesSkipped', value: 'Blocked files skipped' },
+            { key: 'OrphanQuarantined', value: 'Orphan quarantined' },
+            { key: 'OrphanRestored', value: 'Quarantine restored' },
+            { key: 'OrphanPurged', value: 'Quarantine purged' },
+            { key: 'SearchTriggered', value: 'Search started' },
+            { key: 'SearchCompleted', value: 'Search completed' },
+            { key: 'SearchFailed', value: 'Search failed' },
+            { key: 'SearchItemGrabbed', value: 'Search grabbed a release' },
+            { key: 'ForceImported', value: 'Guarded import confirmed' },
+            { key: 'SeekerCycleCompleted', value: 'Search cycle completed' }
+          ]}
+          {...hygieneEvents}
+          value={hygieneEvents?.value ?? []}
+          onChange={onInputChange}
         />
         <div className={styles.events}>
           <div>

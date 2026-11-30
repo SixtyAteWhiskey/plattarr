@@ -406,7 +406,7 @@ namespace NzbDrone.Core.Indexers
         protected virtual async Task<IndexerPageableQueryResult> FetchReleases(Func<IIndexerRequestGenerator, IndexerPageableRequestChain> pageableRequestChainSelector, SearchCriteriaBase searchCriteria, bool isRecent = false)
         {
             var releases = new List<ReleaseInfo>();
-            var result = new IndexerPageableQueryResult();
+            var result = new IndexerPageableQueryResult { HasError = true };
             var url = string.Empty;
             var minimumBackoff = TimeSpan.FromHours(1);
 
@@ -459,6 +459,7 @@ namespace NzbDrone.Core.Indexers
                 }
 
                 _indexerStatusService.RecordSuccess(Definition.Id);
+                result.HasError = false;
             }
             catch (WebException webException)
             {

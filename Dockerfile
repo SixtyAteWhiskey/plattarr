@@ -57,9 +57,14 @@ RUN dotnet publish tools/CoverSmoke/CoverSmoke.csproj \
 FROM alpine:${ALPINE_VERSION} AS runtime
 ARG PLATTARR_VERSION=""
 
-RUN apk add --no-cache \
+# Base tags can lag the distribution's security fixes. Refresh installed packages
+# and require the patched OpenSSL revision on both supported architectures.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache \
       ca-certificates \
       icu-libs \
+      'libcrypto3>=3.5.9-r2' \
+      'libssl3>=3.5.9-r2' \
       shadow \
       sqlite-libs \
       su-exec \

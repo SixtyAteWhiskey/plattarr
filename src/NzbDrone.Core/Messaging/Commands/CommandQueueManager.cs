@@ -8,7 +8,9 @@ using NzbDrone.Common;
 using NzbDrone.Common.Composition;
 using NzbDrone.Common.EnsureThat;
 using NzbDrone.Common.Serializer;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Exceptions;
+using NzbDrone.Core.Hygiene;
 using NzbDrone.Core.Lifecycle;
 using NzbDrone.Core.Messaging.Events;
 
@@ -40,19 +42,25 @@ namespace NzbDrone.Core.Messaging.Commands
         private readonly ICommandRepository _repo;
         private readonly KnownTypes _knownTypes;
         private readonly Logger _logger;
+        private readonly IEventAggregator _events;
 
         private readonly CommandQueue _commandQueue;
 
         public CommandQueueManager(ICommandRepository repo,
                                    IServiceFactory serviceFactory,
                                    KnownTypes knownTypes,
+                                   IConfigService config,
+                                   IHygieneConnectivityService connectivity,
+                                   IEventAggregator events,
                                    Logger logger)
         {
             _repo = repo;
             _knownTypes = knownTypes;
             _logger = logger;
+            _events = events;
 
-            _commandQueue = new CommandQueue();
+            _commandQueue = new CommandQueue(() => config.HygieneSearchEnabled && !connectivity.IsUnavailable(),
+                () => config.HygieneSearchRoundRobin);
         }
 
         public List<CommandModel> PushMany<TCommand>(List<TCommand> commands)
@@ -116,6 +124,13 @@ namespace NzbDrone.Core.Messaging.Commands
                 if (existing != null)
                 {
                     _logger.Trace("Command is already in progress: {0}", command.Name);
+                    if (command.IsReplacementSearch && !existing.Body.IsReplacementSearch)
+                    {
+                        existing.Body.IsReplacementSearch = true;
+                        existing.Body.ReplacementMediaKind = command.ReplacementMediaKind;
+                        existing.Priority = CommandPriority.High;
+                        _repo.SetFields(existing, model => model.Body, model => model.Priority);
+                    }
 
                     return existing;
                 }
@@ -192,6 +207,7 @@ namespace NzbDrone.Core.Messaging.Commands
             // Marks the command as started in the DB, the queue takes care of marking it as started on it's own
             _logger.Trace("Marking command as started: {0}", command.Name);
             _repo.Start(command);
+            _events.PublishEvent(new CommandStartedEvent { Command = command });
         }
 
         public void Complete(CommandModel command, string message)

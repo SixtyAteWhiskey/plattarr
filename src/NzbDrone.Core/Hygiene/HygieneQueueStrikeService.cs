@@ -11,21 +11,34 @@ namespace NzbDrone.Core.Hygiene
 
     public class HygieneQueueStrikeService : IHygieneQueueStrikeService
     {
+        private readonly IHygieneEventService _activity;
         private readonly IHygieneQueueStateRepository _states;
         private readonly IHygieneRuleService _rules;
         private readonly IHygieneQueueEvaluator _evaluator;
+        private readonly IHygieneErrorRecoveryService _recovery;
+        private readonly object _observeLock = new();
 
-        public HygieneQueueStrikeService(IHygieneQueueStateRepository states, IHygieneRuleService rules, IHygieneQueueEvaluator evaluator)
+        public HygieneQueueStrikeService(IHygieneQueueStateRepository states, IHygieneRuleService rules, IHygieneQueueEvaluator evaluator, IHygieneErrorRecoveryService recovery, IHygieneEventService activity)
         {
             _states = states;
             _rules = rules;
             _evaluator = evaluator;
+            _recovery = recovery;
+            _activity = activity;
         }
 
         public void Observe(IEnumerable<NzbDrone.Core.Queue.Queue> queue)
         {
+            lock (_observeLock)
+            {
+                ObserveSnapshot(queue);
+            }
+        }
+
+        private void ObserveSnapshot(IEnumerable<NzbDrone.Core.Queue.Queue> queue)
+        {
             var items = queue.Where(x => x.DownloadClientId > 0 && !string.IsNullOrWhiteSpace(x.DownloadId) &&
-                !x.DownloadClientNetworkUnavailable && string.IsNullOrWhiteSpace(x.HygieneImportRescueStatus)).ToList();
+                !x.DownloadClientNetworkUnavailable && !x.HygieneInternetUnavailable && string.IsNullOrWhiteSpace(x.HygieneImportRescueStatus)).ToList();
             var assessments = _evaluator.Evaluate(items);
             var states = _states.FindByIdentities(items.Select(x => (x.DownloadClientId, x.DownloadId)))
                 .ToDictionary(x => (x.DownloadClientId, x.DownloadId));
@@ -78,6 +91,9 @@ namespace NzbDrone.Core.Hygiene
                 state.DownloadClientId = item.DownloadClientId;
                 state.DownloadId = item.DownloadId;
                 state.MediaKind = (int?)assessment.Kind ?? 0;
+                item.HygieneStruckOnLastObservation = state.Strikes > 0 &&
+                    assessment.NeedsAttention && rule?.Enabled == true &&
+                    state.ReasonCode is "download-stalled" or "download-slow" or "download-metadata" or "client-failed";
 
                 if (isNew)
                 {
@@ -92,6 +108,42 @@ namespace NzbDrone.Core.Hygiene
                          now - previousSeenAt >= TimeSpan.FromMinutes(1))
                 {
                     _states.Update(state);
+                }
+
+                if (state.Strikes > (previousStrikes ?? 0))
+                {
+                    var eventType = state.ReasonCode switch
+                    {
+                        "import-blocked" => "FailedImportStrike", "download-stalled" => "StalledStrike",
+                        "download-slow" => rule?.MaximumDownloadHours > 0 && !(item.DownloadRateBytesPerSecond < rule.MinimumDownloadRateKiBps * 1024L) ? "SlowTimeStrike" : "SlowSpeedStrike",
+                        "download-metadata" => "DownloadingMetadataStrike", "client-failed" => "ErroredStrike",
+                        _ => "WarningStrike"
+                    };
+                    _activity.Record(new HygieneEventEntry
+                    {
+                        DeduplicationKey = $"strike:{item.DownloadClientId}:{item.DownloadId}:{state.LastStrikeAt:O}",
+                        EventType = eventType, MediaKind = state.MediaKind, ReferenceId = rule?.Id ?? 0, Reason = state.ReasonCode
+                    });
+                    _recovery.OnStrike(item, rule, state);
+                }
+
+                if (state.UnstableStrikes > (previousUnstableStrikes ?? 0))
+                {
+                    _activity.Record(new HygieneEventEntry
+                    {
+                        DeduplicationKey = $"unstable:{item.DownloadClientId}:{item.DownloadId}:{state.LastUnstableStrikeAt:O}",
+                        EventType = "UnstableStrike", MediaKind = state.MediaKind, ReferenceId = state.UnstableRuleId, Reason = "download-unstable"
+                    });
+                }
+
+                if (previousStrikes > 0 && state.Strikes == 0 && (assessment.ReasonCode == "healthy" ||
+                    (rule?.ResetStrikesOnProgress == true && previousSize > (long)item.SizeLeft)))
+                {
+                    _activity.Record(new HygieneEventEntry
+                    {
+                        DeduplicationKey = $"reset:{item.DownloadClientId}:{item.DownloadId}:{state.LastSeenAt:O}",
+                        EventType = "StrikeReset", MediaKind = state.MediaKind, ReferenceId = rule?.Id ?? 0, Reason = "progress"
+                    });
                 }
             }
 

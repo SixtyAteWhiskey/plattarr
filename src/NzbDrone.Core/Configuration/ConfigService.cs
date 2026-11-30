@@ -195,6 +195,108 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("HygieneActionsEnabled", value); }
         }
 
+        public string HygieneSchedules
+        {
+            get => GetValue("HygieneSchedules", "[]");
+            set => SetValue("HygieneSchedules", value);
+        }
+
+        public bool HygieneCleanupEnabled
+        {
+            get => GetValueBoolean("HygieneCleanupEnabled", false);
+            set => SetValue("HygieneCleanupEnabled", value);
+        }
+
+        public int HygieneCleanupIntervalMinutes
+        {
+            get => GetValueInt("HygieneCleanupIntervalMinutes", 60);
+            set => SetValue("HygieneCleanupIntervalMinutes", value);
+        }
+
+        public bool HygieneConnectivityCheckEnabled
+        {
+            get => GetValueBoolean("HygieneConnectivityCheckEnabled", false);
+            set => SetValue("HygieneConnectivityCheckEnabled", value);
+        }
+
+        public string HygieneConnectivityCheckUrl
+        {
+            get => GetValue("HygieneConnectivityCheckUrl", "https://www.gstatic.com/generate_204");
+            set => SetValue("HygieneConnectivityCheckUrl", value);
+        }
+
+        public bool HygieneResumeErroredEnabled
+        {
+            get => GetValueBoolean("HygieneResumeErroredEnabled", false);
+            set => SetValue("HygieneResumeErroredEnabled", value);
+        }
+
+        public bool HygieneSearchEnabled
+        {
+            get { return GetValueBoolean("HygieneSearchEnabled", true); }
+            set { SetValue("HygieneSearchEnabled", value); }
+        }
+
+        public bool HygieneSearchDryRun
+        {
+            get { return GetValueBoolean("HygieneSearchDryRun", false); }
+            set { SetValue("HygieneSearchDryRun", value); }
+        }
+
+        public bool HygieneSearchRoundRobin
+        {
+            get { return GetValueBoolean("HygieneSearchRoundRobin", true); }
+            set { SetValue("HygieneSearchRoundRobin", value); }
+        }
+
+        public bool ProactiveTvUpgradeEnabled
+        {
+            get { return GetValueBoolean("ProactiveTvUpgradeEnabled", false); }
+            set { SetValue("ProactiveTvUpgradeEnabled", value); }
+        }
+
+        public int ProactiveTvUpgradeIntervalMinutes
+        {
+            get { return GetValueInt("ProactiveTvUpgradeIntervalMinutes", 60); }
+            set { SetValue("ProactiveTvUpgradeIntervalMinutes", value); }
+        }
+
+        public int ProactiveTvUpgradeActiveDownloadLimit
+        {
+            get { return GetValueInt("ProactiveTvUpgradeActiveDownloadLimit", 5); }
+            set { SetValue("ProactiveTvUpgradeActiveDownloadLimit", value); }
+        }
+
+        public int ProactiveTvUpgradeRecentGrabHours
+        {
+            get { return GetValueInt("ProactiveTvUpgradeRecentGrabHours", 24); }
+            set { SetValue("ProactiveTvUpgradeRecentGrabHours", value); }
+        }
+
+        public bool ProactiveMusicUpgradeEnabled
+        {
+            get { return GetValueBoolean("ProactiveMusicUpgradeEnabled", false); }
+            set { SetValue("ProactiveMusicUpgradeEnabled", value); }
+        }
+
+        public int ProactiveMusicUpgradeIntervalMinutes
+        {
+            get { return GetValueInt("ProactiveMusicUpgradeIntervalMinutes", 60); }
+            set { SetValue("ProactiveMusicUpgradeIntervalMinutes", value); }
+        }
+
+        public int ProactiveMusicUpgradeActiveDownloadLimit
+        {
+            get { return GetValueInt("ProactiveMusicUpgradeActiveDownloadLimit", 5); }
+            set { SetValue("ProactiveMusicUpgradeActiveDownloadLimit", value); }
+        }
+
+        public int ProactiveMusicUpgradeRecentGrabHours
+        {
+            get { return GetValueInt("ProactiveMusicUpgradeRecentGrabHours", 24); }
+            set { SetValue("ProactiveMusicUpgradeRecentGrabHours", value); }
+        }
+
         public bool ProactiveTvSearchEnabled
         {
             get { return GetValueBoolean("ProactiveTvSearchEnabled", false); }
@@ -291,6 +393,12 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("ProactiveMovieUpgradeRecentGrabHours", value); }
         }
 
+        public string HygieneContentMediaPolicies
+        {
+            get { return GetValue("HygieneContentMediaPolicies", "[]"); }
+            set { SetValue("HygieneContentMediaPolicies", value); }
+        }
+
         public bool HygieneContentInspectionEnabled
         {
             get { return GetValueBoolean("HygieneContentInspectionEnabled", false); }
@@ -307,6 +415,36 @@ namespace NzbDrone.Core.Configuration
         {
             get { return GetValueBoolean("HygieneContentDeleteSourceFiles", false); }
             set { SetValue("HygieneContentDeleteSourceFiles", value); }
+        }
+
+        public string HygieneContentPrivateAction
+        {
+            get { return GetValue("HygieneContentPrivateAction", "hold"); }
+            set { SetValue("HygieneContentPrivateAction", value); }
+        }
+
+        public string HygieneContentIgnoredDownloads
+        {
+            get { return GetValue("HygieneContentIgnoredDownloads", ""); }
+            set { SetValue("HygieneContentIgnoredDownloads", value); }
+        }
+
+        public bool HygieneProcessUnmappedQueueEnabled
+        {
+            get { return GetValueBoolean("HygieneProcessUnmappedQueueEnabled", false); }
+            set { SetValue("HygieneProcessUnmappedQueueEnabled", value); }
+        }
+
+        public bool HygieneProcessUnmappedContentEnabled
+        {
+            get { return GetValueBoolean("HygieneProcessUnmappedContentEnabled", false); }
+            set { SetValue("HygieneProcessUnmappedContentEnabled", value); }
+        }
+
+        public bool HygieneImportRescuePrivateEnabled
+        {
+            get { return GetValueBoolean("HygieneImportRescuePrivateEnabled", false); }
+            set { SetValue("HygieneImportRescuePrivateEnabled", value); }
         }
 
         public string HygieneContentPatterns

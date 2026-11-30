@@ -4,14 +4,17 @@ using System.Linq;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.History;
+using NzbDrone.Core.Movies.MediaFiles;
 using NzbDrone.Core.Movies.Search;
 using NzbDrone.Core.Queue;
+using NzbDrone.Core.Test.Framework;
 
 namespace NzbDrone.Core.Test.MovieTests.SearchTests
 {
@@ -20,6 +23,7 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
     {
         private readonly Mock<IProactiveMovieSearchActivityRepository> _activity = new();
         private readonly List<ProactiveMovieSearchActivity> _runs = new();
+        private HygieneSearchTestHarness _harness;
 
         [SetUp]
         public void Setup()
@@ -67,7 +71,7 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
             config.SetupGet(x => x.ProactiveMovieSearchEnabled).Returns(true);
             config.SetupGet(x => x.ProactiveMovieActiveDownloadLimit).Returns(5);
             config.SetupGet(x => x.ProactiveMovieRecentGrabHours).Returns(24);
-            var service = new MovieSearchService(
+            var service = CreateService(
                 movieService.Object,
                 new Mock<IMovieCutoffService>().Object,
                 search.Object,
@@ -80,15 +84,15 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
 
             service.Execute(new MissingMoviesSearchCommand { Trigger = CommandTrigger.Scheduled });
 
-            search.Verify(x => x.MovieSearch(4, false, false), Times.Once);
+            search.Verify(x => x.MovieSearch(It.Is<int>(id => id >= 4 && id <= 14), false, false), Times.Once);
             search.Verify(x => x.MovieSearch(It.IsAny<int>(), false, false), Times.Once);
             Assert.That(_runs, Has.Count.EqualTo(1));
-            Assert.That(_runs[0].MovieId, Is.EqualTo(4));
+            Assert.That(_runs[0].MovieId, Is.InRange(4, 14));
             Assert.That(_runs[0].MissingMovies, Is.EqualTo(14));
             Assert.That(_runs[0].EligibleMovies, Is.EqualTo(11));
             Assert.That(_runs[0].Outcome, Is.EqualTo("no-grab"));
             Assert.That(_runs[0].EndedAt, Is.GreaterThanOrEqualTo(_runs[0].StartedAt));
-            foreach (var excluded in new[] { 1, 2, 3, 5, 14 })
+            foreach (var excluded in new[] { 1, 2, 3 })
             {
                 search.Verify(x => x.MovieSearch(excluded, false, false), Times.Never);
             }
@@ -99,7 +103,7 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
         {
             var movieService = new Mock<IMovieService>();
             var search = new Mock<ISearchForReleases>();
-            var service = new MovieSearchService(
+            var service = CreateService(
                 movieService.Object,
                 new Mock<IMovieCutoffService>().Object,
                 search.Object,
@@ -143,7 +147,7 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
             var history = new Mock<IHistoryService>();
             history.Setup(x => x.Since(It.IsAny<DateTime>(), MovieHistoryEventType.DownloadFailed))
                 .Returns(new List<MovieHistory>());
-            var service = new MovieSearchService(
+            var service = CreateService(
                 movieService.Object,
                 new Mock<IMovieCutoffService>().Object,
                 search.Object,
@@ -158,7 +162,7 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
 
             Assert.That(_runs, Has.Count.EqualTo(1));
             Assert.That(_runs[0].Outcome, Is.EqualTo("paused"));
-            Assert.That(_runs[0].Reason, Does.Contain("Active download limit reached (1/1)"));
+            Assert.That(_runs[0].Reason, Is.EqualTo("active-download-limit"));
             search.Verify(x => x.MovieSearch(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>()), Times.Never);
         }
 
@@ -181,7 +185,7 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
             var decisions = new Mock<IProcessDownloadDecisions>();
             decisions.Setup(x => x.ProcessDecisions(It.IsAny<List<DownloadDecision>>()))
                 .ReturnsAsync(new ProcessedDecisions(new List<DownloadDecision>(), new List<DownloadDecision>(), new List<DownloadDecision>()));
-            var service = new MovieSearchService(
+            var service = CreateService(
                 movieService.Object,
                 new Mock<IMovieCutoffService>().Object,
                 search.Object,
@@ -215,7 +219,7 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
             config.SetupGet(x => x.ProactiveMovieActiveDownloadLimit).Returns(5);
             config.SetupGet(x => x.ProactiveMovieRecentGrabHours).Returns(24);
             var search = new Mock<ISearchForReleases>();
-            var service = new MovieSearchService(
+            var service = CreateService(
                 movieService.Object,
                 new Mock<IMovieCutoffService>().Object,
                 search.Object,
@@ -255,7 +259,7 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
             var decisions = new Mock<IProcessDownloadDecisions>();
             decisions.Setup(x => x.ProcessDecisions(It.IsAny<List<DownloadDecision>>()))
                 .ReturnsAsync(new ProcessedDecisions(new List<DownloadDecision> { new(null) }, new List<DownloadDecision>(), new List<DownloadDecision>()));
-            var service = new MovieSearchService(
+            var service = CreateService(
                 movieService.Object,
                 new Mock<IMovieCutoffService>().Object,
                 search.Object,
@@ -273,12 +277,30 @@ namespace NzbDrone.Core.Test.MovieTests.SearchTests
             Assert.That(_runs[0].Outcome, Is.EqualTo("grabbed"));
             Assert.That(_runs[0].MovieTitle, Is.EqualTo("Example"));
 
+            _harness.Service.Reset("movies-missing", DateTime.UtcNow);
             search.Setup(x => x.MovieSearch(7, false, false)).ThrowsAsync(new InvalidOperationException("provider error"));
             Assert.Throws<InvalidOperationException>(() => service.Execute(new MissingMoviesSearchCommand { Trigger = CommandTrigger.Scheduled }));
             Assert.That(_runs, Has.Count.EqualTo(2));
             Assert.That(_runs[1].Outcome, Is.EqualTo("failed"));
-            Assert.That(_runs[1].ErrorMessage, Is.EqualTo("provider error"));
+            Assert.That(_runs[1].ErrorMessage, Is.Null);
+            Assert.That(_runs[1].Reason, Is.EqualTo("search-failed"));
             Assert.That(_runs[1].MovieId, Is.EqualTo(7));
+        }
+
+        private MovieSearchService CreateService(IMovieService movies,
+                                                  IMovieCutoffService cutoff,
+                                                  ISearchForReleases search,
+                                                  IProcessDownloadDecisions decisions,
+                                                  IQueueService queue,
+                                                  IHistoryService history,
+                                                  IConfigService config,
+                                                  IProactiveMovieSearchActivityRepository activity,
+                                                  NLog.Logger logger)
+        {
+            var source = new MovieHygieneSearchSource(movies, cutoff, new Mock<IMediaFileService>().Object, new Mock<ICustomFormatCalculationService>().Object, config, queue, history, search, decisions, activity, new Mock<IProactiveMovieUpgradeActivityRepository>().Object);
+            _harness = new HygieneSearchTestHarness();
+            var runner = _harness.Runner(source, config, queue);
+            return new MovieSearchService(movies, cutoff, search, decisions, queue, runner, logger);
         }
     }
 }

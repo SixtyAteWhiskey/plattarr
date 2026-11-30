@@ -155,13 +155,16 @@ namespace Radarr.Api.V3.ProactiveSearch
             var window = resource.RecentGrabHours ?? _config.ProactiveMusicRecentGrabHours;
             if (!ProactiveSearchPacing.Valid(interval, limit, window))
             {
-                throw new BadRequestException("Interval must be 5–1440 minutes, active download limit 1–100, and recent grab window 1–168 hours.");
+                throw new BadRequestException("Interval must be 2–1440 minutes, active download limit 0–100, and recent grab window 0–168 hours. Zero disables either limit.");
             }
 
-            _config.ProactiveMusicSearchEnabled = resource.Enabled;
-            _config.ProactiveMusicSearchIntervalMinutes = interval;
-            _config.ProactiveMusicActiveDownloadLimit = limit;
-            _config.ProactiveMusicRecentGrabHours = window;
+            _config.SaveConfigDictionary(new Dictionary<string, object>
+            {
+                [nameof(IConfigService.ProactiveMusicSearchEnabled)] = resource.Enabled,
+                [nameof(IConfigService.ProactiveMusicSearchIntervalMinutes)] = interval,
+                [nameof(IConfigService.ProactiveMusicActiveDownloadLimit)] = limit,
+                [nameof(IConfigService.ProactiveMusicRecentGrabHours)] = window
+            });
             return TypedResults.Ok(ToResource());
         }
 

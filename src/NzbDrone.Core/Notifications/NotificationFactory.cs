@@ -10,6 +10,7 @@ namespace NzbDrone.Core.Notifications
 {
     public interface INotificationFactory : IProviderFactory<INotification, NotificationDefinition>
     {
+        List<INotification> OnHygieneEnabled(string eventType);
         List<INotification> OnGrabEnabled(bool filterBlockedNotifications = true);
         List<INotification> OnDownloadEnabled(bool filterBlockedNotifications = true);
         List<INotification> OnUpgradeEnabled(bool filterBlockedNotifications = true);
@@ -204,6 +205,12 @@ namespace NzbDrone.Core.Notifications
             return GetAvailableProviders().Where(n => ((NotificationDefinition)n.Definition).OnTrackRetag).ToList();
         }
 
+        public List<INotification> OnHygieneEnabled(string eventType)
+        {
+            return FilterBlockedNotifications(GetAvailableProviders().Where(provider => provider.SupportsOnHygiene &&
+                ((NotificationDefinition)provider.Definition).HygieneEvents?.Contains(eventType) == true)).ToList();
+        }
+
         private IEnumerable<INotification> FilterBlockedNotifications(IEnumerable<INotification> notifications)
         {
             var blockedNotifications = _notificationStatusService.GetBlockedProviders().ToDictionary(v => v.ProviderId, v => v);
@@ -224,6 +231,7 @@ namespace NzbDrone.Core.Notifications
         {
             base.SetProviderCharacteristics(provider, definition);
 
+            definition.SupportsOnHygiene = provider.SupportsOnHygiene;
             definition.SupportsOnGrab = provider.SupportsOnGrab;
             definition.SupportsOnDownload = provider.SupportsOnDownload;
             definition.SupportsOnUpgrade = provider.SupportsOnUpgrade;

@@ -99,6 +99,12 @@ namespace NzbDrone.Core.Notifications
         {
         }
 
+        public virtual void OnHygiene(HygieneNotificationMessage message)
+        {
+        }
+
+        public bool SupportsOnHygiene => HasConcreteImplementation("OnHygiene");
+
         public virtual void ProcessQueue()
         {
         }

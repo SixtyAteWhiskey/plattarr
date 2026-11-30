@@ -15,12 +15,16 @@ import useApiQuery from 'Helpers/Hooks/useApiQuery';
 import { icons } from 'Helpers/Props';
 import ProactiveSearch from 'ProactiveSearch/ProactiveSearch';
 import fetchJson, { apiRoot } from 'Utilities/Fetch/fetchJson';
+import HygieneActivity from './HygieneActivity';
 import HygieneAttentionBadge, {
   getHygieneAttention,
 } from './HygieneAttentionBadge';
+import HygieneCleanup from './HygieneCleanup';
 import HygieneContent from './HygieneContent';
 import HygieneRules, { reasonOptions } from './HygieneRules';
 import HygieneRuleSummary from './HygieneRuleSummary';
+import HygieneSafety from './HygieneSafety';
+import HygieneSchedules from './HygieneSchedules';
 import useHygienePreview, { type HygieneAssessment } from './useHygienePreview';
 import styles from './Hygiene.css';
 
@@ -239,6 +243,8 @@ const failureStageDescriptions: Record<string, string> = {
     'The action did not complete its eligibility check or client removal step.',
   'client-removed':
     'The client removal step completed; recording the failed download is still pending.',
+  'client-kept':
+    'The torrent and files remain in the client; recording the failed download is still pending.',
   'failure-recorded':
     'The failure was recorded; the replacement recovery handoff is still pending.',
   'replacement-requested':
@@ -257,6 +263,8 @@ function getFailureStageDescription(checkpoint: string) {
 
 function getClientRemovalEvidence(status?: string) {
   switch (status) {
+    case 'kept-in-client':
+      return 'The rule retained the torrent and its files in the client. No removal was requested.';
     case 'observed-absent':
       return 'The client job was listed before removal and absent immediately afterward.';
     case 'still-listed':
@@ -325,13 +333,18 @@ function Hygiene() {
   const tab = new URLSearchParams(location.search).get('tab');
   const selectedTab = Math.max(
     0,
-    ['queue', 'automation', 'search'].indexOf(tab || 'queue')
+    ['queue', 'automation', 'search', 'cleanup', 'activity'].indexOf(
+      tab || 'queue'
+    )
   );
 
   const handleTabSelect = useCallback(
     (index: number) => {
       const params = new URLSearchParams(location.search);
-      params.set('tab', ['queue', 'automation', 'search'][index]);
+      params.set(
+        'tab',
+        ['queue', 'automation', 'search', 'cleanup', 'activity'][index]
+      );
       history.replace({ ...location, search: params.toString() });
     },
     [history, location]
@@ -454,6 +467,18 @@ function Hygiene() {
                 selectedClassName={styles.selectedTab}
               >
                 Proactive search
+              </Tab>
+              <Tab
+                className={styles.tab}
+                selectedClassName={styles.selectedTab}
+              >
+                Download cleanup
+              </Tab>
+              <Tab
+                className={styles.tab}
+                selectedClassName={styles.selectedTab}
+              >
+                Activity
               </Tab>
             </TabList>
 
@@ -1051,6 +1076,8 @@ function Hygiene() {
                   </Stack>
                 </Surface>
 
+                <HygieneSafety />
+                <HygieneSchedules />
                 <HygieneRules assessments={data} onChanged={handleRefresh} />
                 <HygieneContent />
               </Stack>
@@ -1060,6 +1087,18 @@ function Hygiene() {
               selectedClassName={styles.selectedPanel}
             >
               <ProactiveSearch />
+            </TabPanel>
+            <TabPanel
+              className={styles.tabPanel}
+              selectedClassName={styles.selectedPanel}
+            >
+              <HygieneCleanup />
+            </TabPanel>
+            <TabPanel
+              className={styles.tabPanel}
+              selectedClassName={styles.selectedPanel}
+            >
+              <HygieneActivity />
             </TabPanel>
           </Tabs>
         </Stack>

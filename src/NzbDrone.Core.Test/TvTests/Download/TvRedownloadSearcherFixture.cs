@@ -42,7 +42,7 @@ namespace NzbDrone.Core.Test.TvTests.Download
         {
             Subject.Search(Failure());
 
-            Mocker.GetMock<IManageCommandQueue>().Verify(c => c.Push(It.IsAny<Command>()), Times.Never());
+            Mocker.GetMock<IManageCommandQueue>().Verify(c => c.Push(It.IsAny<Command>(), CommandPriority.High), Times.Never());
         }
 
         [Test]
@@ -51,7 +51,7 @@ namespace NzbDrone.Core.Test.TvTests.Download
             Subject.Search(Failure(11));
 
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.Is<EpisodeSearchCommand>(e => e.EpisodeIds.SequenceEqual(new[] { 11 }))), Times.Once());
+                  .Verify(c => c.Push(It.Is<EpisodeSearchCommand>(e => e.IsReplacementSearch && e.ReplacementMediaKind == (int)MediaKind.Tv && e.EpisodeIds.SequenceEqual(new[] { 11 })), CommandPriority.High), Times.Once());
         }
 
         [Test]
@@ -62,7 +62,7 @@ namespace NzbDrone.Core.Test.TvTests.Download
             Subject.Search(Failure(11, 12, 13));
 
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.Is<SeasonSearchCommand>(s => s.SeriesId == 5 && s.SeasonNumber == 2)), Times.Once());
+                  .Verify(c => c.Push(It.Is<SeasonSearchCommand>(s => s.IsReplacementSearch && s.ReplacementMediaKind == (int)MediaKind.Tv && s.SeriesId == 5 && s.SeasonNumber == 2), CommandPriority.High), Times.Once());
         }
 
         [Test]
@@ -73,9 +73,9 @@ namespace NzbDrone.Core.Test.TvTests.Download
             Subject.Search(Failure(11, 12));
 
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.Is<EpisodeSearchCommand>(e => e.EpisodeIds.SequenceEqual(new[] { 11, 12 }))), Times.Once());
+                  .Verify(c => c.Push(It.Is<EpisodeSearchCommand>(e => e.IsReplacementSearch && e.ReplacementMediaKind == (int)MediaKind.Tv && e.EpisodeIds.SequenceEqual(new[] { 11, 12 })), CommandPriority.High), Times.Once());
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.IsAny<SeasonSearchCommand>()), Times.Never());
+                  .Verify(c => c.Push(It.IsAny<SeasonSearchCommand>(), CommandPriority.High), Times.Never());
         }
     }
 }

@@ -29,12 +29,14 @@ namespace NzbDrone.Core.Tv.Search
                                                                    IEnumerable<int> failedSeriesIds,
                                                                    DateTime now,
                                                                    IEnumerable<EpisodeHistory> grabs = null,
-                                                                   int recentGrabHours = 24)
+                                                                   int recentGrabHours = 24,
+                                                                   bool monitoredOnly = true,
+                                                                   bool enforceSearchCooldown = true)
         {
             var queued = queuedEpisodeIds.ToHashSet();
             var failed = failedSeriesIds.ToHashSet();
             var recentlyGrabbed = (grabs ?? Enumerable.Empty<EpisodeHistory>())
-                .Where(row => row.Date >= now.AddHours(-recentGrabHours))
+                .Where(row => recentGrabHours > 0 && row.Date >= now.AddHours(-recentGrabHours))
                 .Select(row => row.ItemId).ToHashSet();
 
             return episodes.GroupBy(episode => episode.SeriesId)
@@ -48,11 +50,11 @@ namespace NzbDrone.Core.Tv.Search
                         Episodes = group.Select(episode => new TvProactiveEpisodeEligibility
                         {
                             Episode = episode,
-                            Reason = !series.Monitored || !episode.Monitored ? "unmonitored" :
+                            Reason = monitoredOnly && (!series.Monitored || !episode.Monitored) ? "unmonitored" :
                                 failed.Contains(series.Id) ? "retry-limit" :
                                 queued.Contains(episode.Id) ? "in-queue" :
                                 recentlyGrabbed.Contains(episode.Id) ? "grabbed-recently" :
-                                episode.LastSearchTime.HasValue && episode.LastSearchTime >= now.AddDays(-1) ? "searched-recently" :
+                                enforceSearchCooldown && episode.LastSearchTime.HasValue && episode.LastSearchTime >= now.AddDays(-1) ? "searched-recently" :
                                 "eligible"
                         }).ToList()
                     };

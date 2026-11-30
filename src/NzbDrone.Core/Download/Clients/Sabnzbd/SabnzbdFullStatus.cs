@@ -8,5 +8,8 @@ namespace NzbDrone.Core.Download.Clients.Sabnzbd
         // This is the already resolved completedir path.
         [JsonProperty(PropertyName = "completedir")]
         public string CompleteDir { get; set; }
+
+        [JsonProperty("downloaddir")]
+        public string DownloadDir { get; set; }
     }
 }

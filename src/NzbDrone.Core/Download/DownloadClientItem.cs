@@ -23,6 +23,7 @@ namespace NzbDrone.Core.Download
         public bool DownloadClientDownloadingMetadata { get; set; }
         public bool DownloadClientAlternateSpeedActive { get; set; }
         public bool DownloadClientNetworkUnavailable { get; set; }
+        public bool DownloadClientErrored { get; set; }
         public TimeSpan? RemainingTime { get; set; }
         public double? SeedRatio { get; set; }
         public OsPath OutputPath { get; set; }

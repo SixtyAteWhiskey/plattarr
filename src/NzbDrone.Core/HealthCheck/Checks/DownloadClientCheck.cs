@@ -1,7 +1,9 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using NLog;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Hygiene;
 using NzbDrone.Core.Localization;
 using NzbDrone.Core.ThingiProvider.Events;
 
@@ -15,12 +17,14 @@ namespace NzbDrone.Core.HealthCheck.Checks
     {
         private readonly IProvideDownloadClient _downloadClientProvider;
         private readonly Logger _logger;
+        private readonly IHygieneClientHealthCache _health;
 
-        public DownloadClientCheck(IProvideDownloadClient downloadClientProvider, ILocalizationService localizationService, Logger logger)
+        public DownloadClientCheck(IProvideDownloadClient downloadClientProvider, ILocalizationService localizationService, IHygieneClientHealthCache health, Logger logger)
             : base(localizationService)
         {
             _downloadClientProvider = downloadClientProvider;
             _logger = logger;
+            _health = health;
         }
 
         public override HealthCheck Check()
@@ -38,12 +42,15 @@ namespace NzbDrone.Core.HealthCheck.Checks
 
             foreach (var downloadClient in downloadClients)
             {
+                var timer = Stopwatch.StartNew();
                 try
                 {
                     downloadClient.GetItems();
+                    _health.Record(downloadClient.Definition?.Id ?? 0, true, timer.Elapsed.TotalMilliseconds);
                 }
                 catch (Exception ex)
                 {
+                    _health.Record(downloadClient.Definition?.Id ?? 0, false, timer.Elapsed.TotalMilliseconds);
                     _logger.Debug(ex, "Unable to communicate with {0}", downloadClient.Definition.Name);
 
                     return new HealthCheck(GetType(),

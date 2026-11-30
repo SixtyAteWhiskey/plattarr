@@ -26,6 +26,9 @@ namespace NzbDrone.Core.Movies.Parser.Model
         public override bool IsRecent => Movie?.MovieMetadata?.Value?.IsRecentMovie ?? false;
 
         [JsonIgnore]
+        public override bool? IsUpgradeDownload => Movie?.Id > 0 ? Movie.HasFile : null;
+
+        [JsonIgnore]
         public override QualityModel Quality => ParsedMovieInfo?.Quality ?? new QualityModel(Qualities.Quality.Unknown);
 
         [JsonIgnore]

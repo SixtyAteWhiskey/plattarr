@@ -8,6 +8,7 @@ using NzbDrone.Common;
 using NzbDrone.Common.Cache;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.Modules;
 using NzbDrone.Core.Tv.Organizer;
 
 namespace NzbDrone.Core.Tv.RootFolders
@@ -22,8 +23,10 @@ namespace NzbDrone.Core.Tv.RootFolders
         string GetBestRootFolderPath(string path);
     }
 
-    public class RootFolderService : IRootFolderService
+    public class RootFolderService : IRootFolderService, ILibraryRootSource
     {
+        public IEnumerable<string> GetLibraryRoots() => All().Select(folder => folder.Path);
+
         private readonly IRootFolderRepository _rootFolderRepository;
         private readonly IDiskProvider _diskProvider;
         private readonly ISeriesRepository _seriesRepository;

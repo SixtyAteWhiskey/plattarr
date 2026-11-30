@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Messaging.Commands;
+using NzbDrone.Core.Movies.Search;
 using NzbDrone.Core.Test.Framework;
 
 namespace NzbDrone.Core.Test.Messaging.Commands
@@ -36,6 +38,25 @@ namespace NzbDrone.Core.Test.Messaging.Commands
                   {
                       return commands.SingleOrDefault(e => e.Id == c);
                   });
+        }
+
+        [Test]
+        public void a_replacement_promotes_and_persists_an_existing_search_without_duplicating_it()
+        {
+            var original = Subject.Push(new MoviesSearchCommand { MovieIds = new List<int> { 42 } });
+            var promoted = Subject.Push(new MoviesSearchCommand
+            {
+                MovieIds = new List<int> { 42 }, IsReplacementSearch = true, ReplacementMediaKind = 1
+            });
+
+            promoted.Should().BeSameAs(original);
+            promoted.Priority.Should().Be(CommandPriority.High);
+            promoted.Body.IsReplacementSearch.Should().BeTrue();
+            promoted.Body.ReplacementMediaKind.Should().Be(1);
+            Mocker.GetMock<ICommandRepository>().Verify(repository => repository.Insert(It.IsAny<CommandModel>()), Times.Once());
+            Mocker.GetMock<ICommandRepository>().Verify(
+                repository => repository.SetFields(original, It.Is<Expression<Func<CommandModel, object>>[]>(fields => fields.Length == 2)),
+                Times.Once());
         }
 
         [Test]

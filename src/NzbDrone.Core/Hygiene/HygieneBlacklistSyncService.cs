@@ -30,13 +30,15 @@ namespace NzbDrone.Core.Hygiene
         private readonly IHygieneListSource _sources;
         private readonly IProvideDownloadClient _clients;
         private readonly Logger _logger;
+        private readonly IHygieneScheduleService _schedules;
 
-        public HygieneBlacklistSyncService(IConfigService config, IHygieneListSource sources, IProvideDownloadClient clients, Logger logger)
+        public HygieneBlacklistSyncService(IConfigService config, IHygieneListSource sources, IProvideDownloadClient clients, IHygieneScheduleService schedules, Logger logger)
         {
             _config = config;
             _sources = sources;
             _clients = clients;
             _logger = logger;
+            _schedules = schedules;
         }
 
         public List<HygieneBlacklistSyncResult> Sync()
@@ -75,6 +77,11 @@ namespace NzbDrone.Core.Hygiene
 
         public void Execute(HygieneBlacklistSyncCommand message)
         {
+            if (message.Trigger == CommandTrigger.Scheduled && _schedules.IsCustom("exclusions") && !_schedules.TryAcquire("exclusions", DateTime.UtcNow))
+            {
+                return;
+            }
+
             if (!_config.HygieneExcludedFileNamesSyncEnabled)
             {
                 return;

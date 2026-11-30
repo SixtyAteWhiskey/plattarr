@@ -54,6 +54,48 @@ namespace NzbDrone.Core.Test.QueueTests
         }
 
         [Test]
+        public void custom_schedules_wait_for_processed_snapshot_without_consuming_a_time()
+        {
+            Mocker.GetMock<IHygieneScheduleService>().Setup(x => x.IsCustom(It.IsAny<string>())).Returns(true);
+
+            Subject.Handle(new TrackedDownloadRefreshedEvent(_trackedDownloads));
+
+            Mocker.GetMock<IHygieneScheduleService>().Verify(x => x.TryAcquire(It.IsAny<string>(), It.IsAny<DateTime>()), Times.Never);
+            Mocker.GetMock<IHygieneQueueStrikeService>().Verify(x => x.Observe(It.IsAny<IEnumerable<NzbDrone.Core.Queue.Queue>>()), Times.Never);
+            Mocker.GetMock<IHygieneImportRescueService>().Verify(x => x.Process(It.IsAny<IReadOnlyCollection<NzbDrone.Core.Queue.Queue>>()), Times.Never);
+            Mocker.GetMock<IHygieneQueueActionService>().Verify(x => x.ProcessScheduled(It.IsAny<IEnumerable<NzbDrone.Core.Queue.Queue>>(), false, false), Times.Once);
+            Subject.GetQueue().Should().HaveCount(1);
+        }
+
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public void processed_snapshot_runs_only_due_scopes(bool queueDue, bool contentDue)
+        {
+            Mocker.GetMock<IHygieneScheduleService>().Setup(x => x.IsCustom(It.IsAny<string>())).Returns(true);
+            Mocker.GetMock<IHygieneScheduleService>().Setup(x => x.TryAcquire("queue", It.IsAny<DateTime>())).Returns(queueDue);
+            Mocker.GetMock<IHygieneScheduleService>().Setup(x => x.TryAcquire("content", It.IsAny<DateTime>())).Returns(contentDue);
+
+            Subject.Handle(new TrackedDownloadRefreshedEvent(_trackedDownloads, processingComplete: true));
+
+            Mocker.GetMock<IHygieneQueueStrikeService>().Verify(x => x.Observe(It.IsAny<IEnumerable<NzbDrone.Core.Queue.Queue>>()), queueDue ? Times.Once() : Times.Never());
+            Mocker.GetMock<IHygieneImportRescueService>().Verify(x => x.Process(It.IsAny<IReadOnlyCollection<NzbDrone.Core.Queue.Queue>>()), queueDue ? Times.Once() : Times.Never());
+            Mocker.GetMock<IHygieneQueueActionService>().Verify(x => x.ProcessScheduled(It.IsAny<IEnumerable<NzbDrone.Core.Queue.Queue>>(), queueDue, contentDue), Times.Once);
+            Mocker.GetMock<IHygieneQueueActionService>().Verify(x => x.Process(It.IsAny<IEnumerable<NzbDrone.Core.Queue.Queue>>()), Times.Never);
+        }
+
+        [Test]
+        public void custom_queue_schedule_keeps_native_content_timing()
+        {
+            Mocker.GetMock<IHygieneScheduleService>().Setup(x => x.IsCustom("queue")).Returns(true);
+
+            Subject.Handle(new TrackedDownloadRefreshedEvent(_trackedDownloads, processingComplete: true));
+
+            Mocker.GetMock<IHygieneQueueActionService>().Verify(x => x.ProcessScheduled(It.IsAny<IEnumerable<NzbDrone.Core.Queue.Queue>>(), false, true), Times.Once);
+            Mocker.GetMock<IHygieneScheduleService>().Verify(x => x.TryAcquire("content", It.IsAny<DateTime>()), Times.Never);
+        }
+
+        [Test]
         public void queue_items_should_have_id()
         {
             Subject.Handle(new TrackedDownloadRefreshedEvent(_trackedDownloads));
@@ -186,7 +228,7 @@ namespace NzbDrone.Core.Test.QueueTests
             {
                 new() { Id = 3, ReasonCode = "import-blocked", Enabled = true, StrikeLimit = 3, StrikeIntervalMinutes = 2 }
             });
-            var strikes = new HygieneQueueStrikeService(stateRepository.Object, new HygieneRuleService(ruleRepository.Object, NLog.LogManager.GetCurrentClassLogger()), new HygieneQueueEvaluator());
+            var strikes = new HygieneQueueStrikeService(stateRepository.Object, new HygieneRuleService(ruleRepository.Object, NLog.LogManager.GetCurrentClassLogger()), new HygieneQueueEvaluator(), new Mock<IHygieneErrorRecoveryService>().Object, new Mock<IHygieneEventService>().Object);
             Mocker.SetConstant<IHygieneQueueStrikeService>(strikes);
 
             tracked.State = TrackedDownloadState.ImportPending;

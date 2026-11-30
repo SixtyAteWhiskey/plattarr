@@ -39,7 +39,7 @@ namespace NzbDrone.Core.Test.MusicTests.Download
         {
             Subject.Search(Failure());
 
-            Mocker.GetMock<IManageCommandQueue>().Verify(c => c.Push(It.IsAny<Command>()), Times.Never());
+            Mocker.GetMock<IManageCommandQueue>().Verify(c => c.Push(It.IsAny<Command>(), CommandPriority.High), Times.Never());
         }
 
         [Test]
@@ -48,7 +48,7 @@ namespace NzbDrone.Core.Test.MusicTests.Download
             Subject.Search(Failure(11));
 
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.Is<AlbumSearchCommand>(a => a.AlbumIds.SequenceEqual(new List<int> { 11 }))), Times.Once());
+                  .Verify(c => c.Push(It.Is<AlbumSearchCommand>(a => a.IsReplacementSearch && a.ReplacementMediaKind == (int)MediaKind.Music && a.AlbumIds.SequenceEqual(new List<int> { 11 })), CommandPriority.High), Times.Once());
             Mocker.GetMock<IAlbumService>().Verify(s => s.GetAlbumsByArtist(It.IsAny<int>()), Times.Never());
         }
 
@@ -60,9 +60,9 @@ namespace NzbDrone.Core.Test.MusicTests.Download
             Subject.Search(Failure(1, 2, 3));
 
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.Is<ArtistSearchCommand>(a => a.ArtistId == 5)), Times.Once());
+                  .Verify(c => c.Push(It.Is<ArtistSearchCommand>(a => a.IsReplacementSearch && a.ReplacementMediaKind == (int)MediaKind.Music && a.ArtistId == 5), CommandPriority.High), Times.Once());
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.IsAny<AlbumSearchCommand>()), Times.Never());
+                  .Verify(c => c.Push(It.IsAny<AlbumSearchCommand>(), CommandPriority.High), Times.Never());
         }
 
         [Test]
@@ -73,9 +73,9 @@ namespace NzbDrone.Core.Test.MusicTests.Download
             Subject.Search(Failure(1, 2, 3));
 
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.Is<AlbumSearchCommand>(a => a.AlbumIds.SequenceEqual(new List<int> { 1, 2, 3 }))), Times.Once());
+                  .Verify(c => c.Push(It.Is<AlbumSearchCommand>(a => a.IsReplacementSearch && a.ReplacementMediaKind == (int)MediaKind.Music && a.AlbumIds.SequenceEqual(new List<int> { 1, 2, 3 })), CommandPriority.High), Times.Once());
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.IsAny<ArtistSearchCommand>()), Times.Never());
+                  .Verify(c => c.Push(It.IsAny<ArtistSearchCommand>(), CommandPriority.High), Times.Never());
         }
 
         [Test]
@@ -86,9 +86,9 @@ namespace NzbDrone.Core.Test.MusicTests.Download
             Subject.Search(Failure(1, 2));
 
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.Is<AlbumSearchCommand>(a => a.AlbumIds.SequenceEqual(new List<int> { 1, 2 }))), Times.Once());
+                  .Verify(c => c.Push(It.Is<AlbumSearchCommand>(a => a.IsReplacementSearch && a.ReplacementMediaKind == (int)MediaKind.Music && a.AlbumIds.SequenceEqual(new List<int> { 1, 2 })), CommandPriority.High), Times.Once());
             Mocker.GetMock<IManageCommandQueue>()
-                  .Verify(c => c.Push(It.IsAny<ArtistSearchCommand>()), Times.Never());
+                  .Verify(c => c.Push(It.IsAny<ArtistSearchCommand>(), CommandPriority.High), Times.Never());
         }
     }
 }

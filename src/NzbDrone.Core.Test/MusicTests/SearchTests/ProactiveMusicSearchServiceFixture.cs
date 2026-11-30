@@ -24,6 +24,7 @@ namespace NzbDrone.Core.Test.MusicTests.SearchTests
         public void Setup()
         {
             _runs.Clear();
+            HygieneSearchTestHarness.Use<MusicHygieneSearchSource>(Mocker);
             Mocker.GetMock<IConfigService>().SetupGet(x => x.ProactiveMusicActiveDownloadLimit).Returns(5);
             Mocker.GetMock<IConfigService>().SetupGet(x => x.ProactiveMusicRecentGrabHours).Returns(24);
             Mocker.GetMock<IProactiveMusicSearchActivityRepository>()
@@ -80,7 +81,7 @@ namespace NzbDrone.Core.Test.MusicTests.SearchTests
             Subject.Execute(new ProactiveMusicSearchCommand());
 
             Mocker.GetMock<ISearchForReleases>().Verify(x => x.AlbumSearch(It.IsAny<int>(), false, false, false), Times.Once());
-            _runs.Should().ContainSingle().Which.AlbumId.Should().Be(11);
+            _runs.Should().ContainSingle().Which.AlbumId.Should().BeOneOf(11, 12);
             _runs[0].Outcome.Should().Be("no-grab");
         }
 

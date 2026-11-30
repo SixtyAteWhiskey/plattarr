@@ -11,6 +11,31 @@ namespace NzbDrone.Common.Test.DiskTests
         where TSubject : class, IDiskProvider
     {
         [Test]
+        public void file_link_information_identifies_hardlinks_without_following_symlinks()
+        {
+            var source = GetTempFilePath();
+            var hardlink = GetTempFilePath();
+            File.WriteAllText(source, "linked content");
+            var before = Subject.GetFileLinkInfo(source);
+            before.Should().NotBeNull();
+            before.LinkCount.Should().Be(1);
+            Subject.TryCreateHardLink(source, hardlink).Should().BeTrue();
+            var first = Subject.GetFileLinkInfo(source);
+            var second = Subject.GetFileLinkInfo(hardlink);
+            second.FileId.Should().Be(first.FileId);
+            second.Volume.Should().Be(first.Volume);
+            first.LinkCount.Should().Be(2);
+            second.LinkCount.Should().Be(2);
+            Subject.GetFileLinkInfo(TempFolder).Should().BeNull();
+            if (!OperatingSystem.IsWindows())
+            {
+                var symlink = GetTempFilePath();
+                File.CreateSymbolicLink(symlink, source);
+                Subject.GetFileLinkInfo(symlink).Should().BeNull();
+            }
+        }
+
+        [Test]
         public void writealltext_should_truncate_existing()
         {
             var file = GetTempFilePath();

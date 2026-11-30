@@ -1,8 +1,11 @@
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NLog;
 using NzbDrone.Common.TPL;
+using NzbDrone.Core.Configuration.Events;
+using NzbDrone.Core.Hygiene;
 using NzbDrone.Core.Lifecycle;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
@@ -12,19 +15,22 @@ namespace NzbDrone.Core.Jobs
 {
     public class Scheduler :
         IHandle<ApplicationStartedEvent>,
+        IHandle<ConfigSavedEvent>,
         IHandle<ApplicationShutdownRequested>
     {
         private readonly ITaskManager _taskManager;
         private readonly IManageCommandQueue _commandQueueManager;
         private readonly Logger _logger;
+        private readonly IHygieneScheduleService _hygieneSchedules;
         private static readonly Timer Timer = new Timer();
         private static CancellationTokenSource _cancellationTokenSource;
 
-        public Scheduler(ITaskManager taskManager, IManageCommandQueue commandQueueManager, Logger logger)
+        public Scheduler(ITaskManager taskManager, IManageCommandQueue commandQueueManager, IHygieneScheduleService hygieneSchedules, Logger logger)
         {
             _taskManager = taskManager;
             _commandQueueManager = commandQueueManager;
             _logger = logger;
+            _hygieneSchedules = hygieneSchedules;
         }
 
         private void ExecuteCommands()
@@ -32,6 +38,8 @@ namespace NzbDrone.Core.Jobs
             try
             {
                 Timer.Enabled = false;
+
+                _hygieneSchedules.EnqueueDue(DateTime.UtcNow);
 
                 var tasks = _taskManager.GetPending().ToList();
 
@@ -46,6 +54,7 @@ namespace NzbDrone.Core.Jobs
             {
                 if (!_cancellationTokenSource.IsCancellationRequested)
                 {
+                    UpdateInterval();
                     Timer.Enabled = true;
                 }
             }
@@ -54,11 +63,21 @@ namespace NzbDrone.Core.Jobs
         public void Handle(ApplicationStartedEvent message)
         {
             _cancellationTokenSource = new CancellationTokenSource();
-            Timer.Interval = 1000 * 30;
+            UpdateInterval();
             Timer.Elapsed += (o, args) => Task.Factory.StartNew(ExecuteCommands, _cancellationTokenSource.Token)
                 .LogExceptions();
 
             Timer.Start();
+        }
+
+        public void Handle(ConfigSavedEvent message)
+        {
+            UpdateInterval();
+        }
+
+        private void UpdateInterval()
+        {
+            Timer.Interval = _hygieneSchedules.HasCustomSchedules ? 1000 : 30000;
         }
 
         public void Handle(ApplicationShutdownRequested message)

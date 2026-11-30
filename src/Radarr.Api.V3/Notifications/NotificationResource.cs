@@ -1,9 +1,12 @@
+using System.Collections.Generic;
 using NzbDrone.Core.Notifications;
 
 namespace Radarr.Api.V3.Notifications
 {
     public class NotificationResource : ProviderResource<NotificationResource>
     {
+        public List<string> HygieneEvents { get; set; } = new();
+        public bool SupportsOnHygiene { get; set; }
         public string Link { get; set; }
         public bool OnGrab { get; set; }
         public bool OnDownload { get; set; }
@@ -52,6 +55,8 @@ namespace Radarr.Api.V3.Notifications
 
             var resource = base.ToResource(definition);
 
+            resource.HygieneEvents = definition.HygieneEvents ?? new List<string>();
+            resource.SupportsOnHygiene = definition.SupportsOnHygiene;
             resource.OnGrab = definition.OnGrab;
             resource.OnDownload = definition.OnDownload;
             resource.OnUpgrade = definition.OnUpgrade;
@@ -97,6 +102,18 @@ namespace Radarr.Api.V3.Notifications
             }
 
             var definition = base.ToModel(resource, existingDefinition);
+
+            if (resource.HygieneEvents?.Count > 30 || resource.HygieneEvents?.Exists(item => !NzbDrone.Core.Hygiene.HygieneEventTypes.Labels.ContainsKey(item)) == true)
+            {
+                throw new Radarr.Http.REST.BadRequestException("Unknown Hygiene notification event.");
+            }
+
+            definition.HygieneEvents = resource.HygieneEvents ?? new List<string>();
+            if (definition.HygieneEvents.Count > 0 && definition.Settings is NzbDrone.Core.Notifications.Notifiarr.NotifiarrSettings notifiarr &&
+                !NzbDrone.Core.Notifications.Notifiarr.NotifiarrSettings.ValidChannel(notifiarr.HygieneChannelId))
+            {
+                throw new Radarr.Http.REST.BadRequestException("A Notifiarr Passthrough Discord channel ID is required for Hygiene events.");
+            }
 
             definition.OnGrab = resource.OnGrab;
             definition.OnDownload = resource.OnDownload;

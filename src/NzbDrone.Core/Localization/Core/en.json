@@ -2960,5 +2960,6 @@
   "LastPage": "Last page",
   "PreviousPeriod": "Previous calendar period",
   "NextPeriod": "Next calendar period",
-  "CalendarView": "Calendar view"
+  "CalendarView": "Calendar view",
+  "HygieneInternetUnavailableMessage": "The Internet connectivity check failed. Hygiene strikes, cleanup, and automatic searches are paused. Review the check URL and network in Hygiene safety settings."
 }

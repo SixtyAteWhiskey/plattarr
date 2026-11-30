@@ -78,7 +78,7 @@ function CheckInput(props: CheckInputProps) {
 
   const handleClick = useCallback(
     (event: SyntheticEvent<HTMLElement, MouseEvent>) => {
-      if (isDisabled) {
+      if (isDisabled || event.target === inputRef.current) {
         return;
       }
 
@@ -137,15 +137,13 @@ function CheckInput(props: CheckInputProps) {
 
           {isIndeterminate ? <Icon name={icons.CHECK_INDETERMINATE} /> : null}
         </div>
-      </label>
 
-      {helpText ? (
-        <FormInputHelpText
-          id={helpTextId}
-          className={styles.helpText}
-          text={helpText}
-        />
-      ) : null}
+        {helpText ? (
+          <span id={helpTextId} className={styles.helpText}>
+            {helpText}
+          </span>
+        ) : null}
+      </label>
 
       {helpTextWarning ? (
         <FormInputHelpText

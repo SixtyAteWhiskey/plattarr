@@ -586,7 +586,7 @@ namespace NzbDrone.Core.Tv.Search
                                                       _searchTranslator);
 
             // Update the last search time for all episodes if at least 1 indexer was searched.
-            if (result.IndexersSearched > 0 && !InteractiveSearchExecution.Preview)
+            if (result.IndexersSearched > 0 && NzbDrone.Core.IndexerSearch.SearchExecutionAudit.CanRecordSearchTime && !InteractiveSearchExecution.Preview)
             {
                 var lastSearchTime = DateTime.UtcNow;
                 _logger.Debug("Setting last search time to: {0}", lastSearchTime);

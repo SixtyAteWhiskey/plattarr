@@ -56,6 +56,8 @@ class Notification extends Component {
     const {
       id,
       name,
+      hygieneEvents,
+      supportsOnHygiene,
       onGrab,
       onDownload,
       onUpgrade,
@@ -231,7 +233,7 @@ class Notification extends Component {
         }
 
         {
-          !onGrab && !onDownload && !onRename && !onHealthIssue && !onHealthRestored && !onApplicationUpdate && !onMovieAdded && !onMovieDelete && !onMovieFileDelete && !onManualInteractionRequired && !onImportComplete && !onAlbumDelete && !onDownloadFailure && !onTrackRetag ?
+          !hygieneEvents?.length && !onGrab && !onDownload && !onRename && !onHealthIssue && !onHealthRestored && !onApplicationUpdate && !onMovieAdded && !onMovieDelete && !onMovieFileDelete && !onManualInteractionRequired && !onImportComplete && !onAlbumDelete && !onDownloadFailure && !onTrackRetag ?
             <Label
               kind={kinds.DISABLED}
               outline={true}
@@ -239,6 +241,11 @@ class Notification extends Component {
               {translate('Disabled')}
             </Label> :
             null
+        }
+
+        {
+          supportsOnHygiene && hygieneEvents?.length ?
+            <Label kind={kinds.SUCCESS}>Hygiene ({hygieneEvents.length})</Label> : null
         }
 
         <TagList
@@ -270,6 +277,8 @@ class Notification extends Component {
 Notification.propTypes = {
   id: PropTypes.number.isRequired,
   name: PropTypes.string.isRequired,
+  hygieneEvents: PropTypes.arrayOf(PropTypes.string),
+  supportsOnHygiene: PropTypes.bool,
   onGrab: PropTypes.bool.isRequired,
   onDownload: PropTypes.bool.isRequired,
   onUpgrade: PropTypes.bool.isRequired,
