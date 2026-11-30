@@ -12,6 +12,14 @@ ARG DOTNET_SDK_VERSION=10.0.404
 ARG NODE_VERSION=24
 ARG ALPINE_VERSION=3.22
 
+# The packaged probe omits extract_extradata, which VC-1 transport streams need
+# to initialize their decoder. Rebuild the same patched sources with that filter.
+FROM alpine:${ALPINE_VERSION} AS media-probe
+RUN apk add --no-cache bash build-base curl meson nasm pkgconf python3 xz
+COPY tools/ffprobe/ /src/ffprobe/
+RUN bash /src/ffprobe/build.sh \
+ && python3 /src/ffprobe/smoke.py --ffprobe /out/ffprobe
+
 # ---------------------------------------------------------------------------
 # Frontend: webpack writes to _output/UI
 # ---------------------------------------------------------------------------
@@ -76,15 +84,14 @@ RUN apk upgrade --no-cache \
 # UpdateMethod=Docker disables the in-app updater, which would otherwise
 # replace this build with upstream Radarr.
 COPY --from=backend /out/bin /app/bin
+COPY --from=media-probe /out/ffprobe /app/bin/ffprobe
 
-# ffprobe arrives from the NuGet package with owner-only execute, and the app
-# runs as the unprivileged plattarr user. Without this every media info read
-# fails with "Permission denied", which breaks sample detection and imports.
-# Fail the image build if ffprobe is missing or cannot be run by an unprivileged
-# user; media inspection and imports depend on it.
+# Keep probes executable by the unprivileged app user, including any native
+# package copies. Verify both execution and the required header extraction filter.
 RUN find /app/bin -name ffprobe -exec chmod a+x {} + \
  && test -x /app/bin/ffprobe \
- && su-exec nobody /app/bin/ffprobe -version > /dev/null
+ && su-exec nobody /app/bin/ffprobe -version > /dev/null \
+ && su-exec nobody /app/bin/ffprobe -hide_banner -bsfs | grep -Fx extract_extradata
 
 RUN printf 'PackageVersion=%s\nPackageAuthor=Plattarr\nUpdateMethod=Docker\nBranch=develop\n' \
       "${PLATTARR_VERSION:-dev}" > /app/package_info

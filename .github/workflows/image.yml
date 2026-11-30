@@ -152,6 +152,9 @@ jobs:
           docker logs --tail 100 plattarr-smoke
           exit 1
 
+      - name: Verify VC-1 transport-stream inspection
+        run: python3 tools/ffprobe/smoke.py --image plattarr:pr-${{ matrix.arch }}
+
       - name: Build cover smoke target
         uses: docker/build-push-action@v6
         with:
