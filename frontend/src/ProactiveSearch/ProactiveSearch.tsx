@@ -464,7 +464,7 @@ function ScopeSettings({
               label="Search interval (minutes)"
               name="schedule.intervalMinutes"
               value={schedule.intervalMinutes}
-              min={5}
+              min={2}
               max={1440}
               onChange={handleChange}
             />

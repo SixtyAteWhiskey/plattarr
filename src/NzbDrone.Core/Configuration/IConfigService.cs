@@ -24,6 +24,7 @@ namespace NzbDrone.Core.Configuration
         // Hygiene's action executor is globally disabled until an administrator opts in.
         bool HygieneActionsEnabled { get; set; }
         bool HygieneCleanupEnabled { get; set; }
+        string HygieneSchedules { get; set; }
         int HygieneCleanupIntervalMinutes { get; set; }
         bool HygieneConnectivityCheckEnabled { get; set; }
         string HygieneConnectivityCheckUrl { get; set; }

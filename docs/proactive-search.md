@@ -9,7 +9,7 @@ A queued command is not evidence that a release was downloaded or imported.
 
 The search master switch controls automatic replacement and proactive searches.
 Each of the six proactive scopes also has its own enabled switch and interval
-(5–1440 minutes). Existing Movie missing-search settings are retained; new TV
+(2–1440 minutes). Existing Movie missing-search settings are retained; new TV
 and Music upgrade schedules default off. Changing settings updates the native
 scheduler without immediately dispatching a search.
 
@@ -68,6 +68,7 @@ retry protections. The older per-media preview endpoints remain available for
 clients, but the Hygiene search endpoints and page provide the full cycle and
 policy model.
 
-Hygiene uses Plattarr's native interval scheduler. Quartz cron expressions are
-not currently accepted. It manages this application's Movie, TV, and Music
-libraries; it does not configure external Arr instances.
+Proactive searches use minute intervals. Queue recovery, content inspection,
+download cleanup, and exclusion synchronization also offer repeat intervals and
+Quartz calendar expressions under [Automatic schedules](automatic-schedules.md).
+Hygiene manages this application's Movie, TV, and Music libraries.

@@ -199,3 +199,17 @@ fixture exercises the real Plattarr API, a local synthetic SABnzbd failure, fail
 replacement search. Core fixtures exercise the action executor for Movies, TV, and Music, and the failed-download source routing
 for each media kind. Private and unverified torrent releases remain manual-review items. `run.py hygiene` remains the read-only
 idle check for an instance where the action gate is off.
+
+## Custom scheduling proof
+
+`schedules.py` requires an empty loopback scratch instance with actions disabled.
+It exercises independent five-second jobs, disabled-feature holds, Quartz cron
+execution, atomic invalid saves, unchanged timing, and two-minute search pacing.
+It restores the original settings in `finally` and never configures a real client.
+
+```bash
+python3 tools/liveproof/schedules.py \
+  --base-url http://127.0.0.1:7880 \
+  --config-xml /tmp/plattarr-proof/config.xml \
+  --output /tmp/plattarr-schedules-proof.json
+```

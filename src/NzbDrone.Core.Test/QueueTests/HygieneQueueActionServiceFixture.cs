@@ -28,6 +28,43 @@ namespace NzbDrone.Core.Test.QueueTests
     [TestFixture]
     public class HygieneQueueActionServiceFixture : CoreTest
     {
+        [Test]
+        public void queue_actions_wait_for_their_schedule()
+        {
+            var context = new ActionContext(MediaKind.Movies, true);
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, false, true);
+            context.Actions.Should().BeEmpty();
+
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, true, false);
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("completed");
+        }
+
+        [Test]
+        public void content_actions_wait_for_their_own_schedule()
+        {
+            var context = new ActionContext(MediaKind.Movies, true);
+            context.UseContentAction(true);
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, true, false);
+            context.Actions.Should().BeEmpty();
+
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, false, true);
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("completed");
+        }
+
+        [Test]
+        public void interrupted_action_finishes_without_waiting_for_the_next_custom_schedule()
+        {
+            var context = new ActionContext(MediaKind.Movies, true, "download-metadata");
+            context.TrackedDownload.DownloadItem.DownloadClientNetworkUnavailable = true;
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, true, false);
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("paused");
+
+            context.TrackedDownload.DownloadItem.DownloadClientNetworkUnavailable = false;
+            context.Service.ProcessScheduled(new[] { context.QueueItem }, false, false);
+            context.Actions.Should().ContainSingle().Which.Status.Should().Be("completed");
+            context.DownloadClient.Verify(x => x.RemoveItem(It.IsAny<DownloadClientItem>(), false), Times.Once);
+        }
+
         [TestCase(MediaKind.Movies)]
         [TestCase(MediaKind.Tv)]
         [TestCase(MediaKind.Music)]

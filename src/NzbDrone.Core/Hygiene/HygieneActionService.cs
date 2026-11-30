@@ -46,6 +46,7 @@ namespace NzbDrone.Core.Hygiene
     public interface IHygieneQueueActionService
     {
         void Process(IEnumerable<QueueItem> queue);
+        void ProcessScheduled(IEnumerable<QueueItem> queue, bool processQueue, bool processContent);
         List<HygieneAction> Recent(int limit = 100, int offset = 0);
     }
 
@@ -117,6 +118,11 @@ namespace NzbDrone.Core.Hygiene
 
         public void Process(IEnumerable<QueueItem> queue)
         {
+            ProcessScheduled(queue, true, true);
+        }
+
+        public void ProcessScheduled(IEnumerable<QueueItem> queue, bool processQueue, bool processContent)
+        {
             lock (_processLock)
             {
                 var queueItems = queue.ToList();
@@ -130,13 +136,13 @@ namespace NzbDrone.Core.Hygiene
                     return;
                 }
 
-                var queueActions = _decisions.Evaluate(queueItems).Where(x => x.WouldAct).ToList();
+                var queueActions = processQueue ? _decisions.Evaluate(queueItems).Where(x => x.WouldAct).ToList() : new List<HygieneQueueAssessment>();
                 foreach (var assessment in queueActions)
                 {
                     Execute(assessment, queueItems, resumed);
                 }
 
-                if (!_config.HygieneContentActionsEnabled)
+                if (!processContent || !_config.HygieneContentActionsEnabled)
                 {
                     return;
                 }

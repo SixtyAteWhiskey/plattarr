@@ -9,6 +9,7 @@ using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.Hygiene;
+using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.ThingiProvider.Events;
 
 namespace NzbDrone.Core.Test.QueueTests
@@ -24,6 +25,7 @@ namespace NzbDrone.Core.Test.QueueTests
         private Mock<ITrackedDownloadService> _tracked;
         private Mock<IConfigService> _config;
         private Mock<IHygieneConnectivityService> _connectivity;
+        private Mock<IHygieneScheduleService> _schedules;
         private Mock<IHygieneCleanupFileSystem> _files;
         private Mock<IDownloadClient> _client;
         private Mock<IHygieneTransferClient> _transfer;
@@ -50,6 +52,7 @@ namespace NzbDrone.Core.Test.QueueTests
             _tracked = new Mock<ITrackedDownloadService>();
             _config = new Mock<IConfigService>();
             _connectivity = new Mock<IHygieneConnectivityService>();
+            _schedules = new Mock<IHygieneScheduleService>();
             _files = new Mock<IHygieneCleanupFileSystem>();
             _client = new Mock<IDownloadClient>();
             _transfer = _client.As<IHygieneTransferClient>();
@@ -95,7 +98,37 @@ namespace NzbDrone.Core.Test.QueueTests
             _files.Setup(files => files.Candidates(It.IsAny<string>())).Returns(() => new List<string> { _orphan });
             _manifest = new List<HygieneFileStamp> { new() { RelativePath = ".", FileId = "inode", Volume = "device", Links = 1, Length = 100, Modified = DateTime.UtcNow.AddDays(-3).Ticks } };
             _files.Setup(files => files.Snapshot(It.IsAny<string>())).Returns(() => _manifest);
-            _service = new HygieneCleanupService(_rules.Object, _settings.Object, _actions.Object, _dead.Object, _provider.Object, _tracked.Object, _config.Object, _connectivity.Object, _files.Object, new Mock<IHygieneEventService>().Object, NLog.LogManager.GetCurrentClassLogger());
+            _service = new HygieneCleanupService(_rules.Object, _settings.Object, _actions.Object, _dead.Object, _provider.Object, _tracked.Object, _config.Object, _connectivity.Object, _schedules.Object, _files.Object, new Mock<IHygieneEventService>().Object, NLog.LogManager.GetCurrentClassLogger());
+        }
+
+        [Test]
+        public void scheduled_cleanup_does_not_inspect_clients_before_due_time()
+        {
+            _schedules.Setup(x => x.IsCustom("cleanup")).Returns(true);
+            _service.Execute(new HygieneCleanupCommand { Trigger = CommandTrigger.Scheduled });
+            _transfer.Verify(x => x.GetHygieneTransfers(), Times.Never);
+        }
+
+        [Test]
+        public void manual_cleanup_bypasses_timing_and_preserves_action_gate()
+        {
+            _schedules.Setup(x => x.IsCustom("cleanup")).Returns(true);
+            _config.SetupGet(x => x.HygieneActionsEnabled).Returns(false);
+            _service.Execute(new HygieneCleanupCommand { Trigger = CommandTrigger.Manual });
+            _schedules.Verify(x => x.TryAcquire(It.IsAny<string>(), It.IsAny<DateTime>()), Times.Never);
+            _transfer.Verify(x => x.GetHygieneTransfers(), Times.AtLeastOnce);
+            _actions.Verify(x => x.Insert(It.IsAny<HygieneCleanupAction>()), Times.Never);
+        }
+
+        [Test]
+        public void scheduled_cleanup_claims_its_slot_before_holding_for_connectivity()
+        {
+            _schedules.Setup(x => x.IsCustom("cleanup")).Returns(true);
+            _schedules.Setup(x => x.TryAcquire("cleanup", It.IsAny<DateTime>())).Returns(true);
+            _connectivity.Setup(x => x.IsUnavailable(true)).Returns(true);
+            _service.Execute(new HygieneCleanupCommand { Trigger = CommandTrigger.Scheduled });
+            _schedules.Verify(x => x.TryAcquire("cleanup", It.IsAny<DateTime>()), Times.Once);
+            _transfer.Verify(x => x.GetHygieneTransfers(), Times.Never);
         }
 
         private HygieneCleanupCandidate Candidate(string operation) => _service.Preview().Candidates.Single(candidate => candidate.Operation == operation);

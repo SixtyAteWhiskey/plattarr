@@ -31,7 +31,7 @@ namespace NzbDrone.Core.Hygiene
         {
             if (schedule == null || !ProactiveSearchPacing.Valid(schedule.IntervalMinutes, schedule.ActiveDownloadLimit, schedule.RecentGrabHours))
             {
-                throw new ArgumentException("Use 5–1440 minutes, 0–100 active downloads, and a 0–168 hour recent-grab window. Zero disables either limit.");
+                throw new ArgumentException("Use 2–1440 minutes, 0–100 active downloads, and a 0–168 hour recent-grab window. Zero disables either limit.");
             }
 
             var prefix = scope switch

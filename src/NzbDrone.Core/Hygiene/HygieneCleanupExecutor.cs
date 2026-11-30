@@ -5,6 +5,7 @@ using System.Linq;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Serializer;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Messaging.Commands;
 
 namespace NzbDrone.Core.Hygiene
 {
@@ -14,7 +15,17 @@ namespace NzbDrone.Core.Hygiene
         {
             lock (_gate)
             {
-                if (!_config.HygieneCleanupEnabled || _connectivity.IsUnavailable(true))
+                if (!_config.HygieneCleanupEnabled)
+                {
+                    return;
+                }
+
+                if (message.Trigger == CommandTrigger.Scheduled && _schedules.IsCustom("cleanup") && !_schedules.TryAcquire("cleanup", DateTime.UtcNow))
+                {
+                    return;
+                }
+
+                if (_connectivity.IsUnavailable(true))
                 {
                     return;
                 }

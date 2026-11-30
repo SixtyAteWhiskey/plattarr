@@ -323,6 +323,12 @@ Preview the list before enabling content actions. **Safety** contains the option
 Internet check, errored-torrent resume, and unmatched-item controls. Unknown
 privacy or an unavailable client holds automatic changes.
 
+**Automatic schedules** keeps existing timing by default. Open **Configure job
+schedules** to choose a repeat interval or calendar expression for each job.
+The form shows the server time zone and the next saved execution time. Changing
+a schedule does not enable its feature or allow removal. See
+[Automatic schedules](automatic-schedules.md) for examples.
+
 See [Proactive search](proactive-search.md) for the six search scopes and
 [Download cleanup](download-cleanup.md) for seeding rules, quarantine, and restore.
 The **Activity** tab summarizes results and offers paged history. Notification

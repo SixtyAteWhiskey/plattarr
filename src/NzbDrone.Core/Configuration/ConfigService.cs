@@ -195,6 +195,12 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("HygieneActionsEnabled", value); }
         }
 
+        public string HygieneSchedules
+        {
+            get => GetValue("HygieneSchedules", "[]");
+            set => SetValue("HygieneSchedules", value);
+        }
+
         public bool HygieneCleanupEnabled
         {
             get => GetValueBoolean("HygieneCleanupEnabled", false);

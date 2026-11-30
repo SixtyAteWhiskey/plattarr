@@ -37,6 +37,7 @@ namespace NzbDrone.Core.Hygiene
         private readonly IHygieneEventService _activity;
         private readonly IConfigService _config;
         private readonly IHygieneConnectivityService _connectivity;
+        private readonly IHygieneScheduleService _schedules;
         private readonly IHygieneCleanupFileSystem _files;
         private readonly Logger _logger;
         private readonly object _gate = new();
@@ -49,6 +50,7 @@ namespace NzbDrone.Core.Hygiene
                                      ITrackedDownloadService tracked,
                                      IConfigService config,
                                      IHygieneConnectivityService connectivity,
+                                     IHygieneScheduleService schedules,
                                      IHygieneCleanupFileSystem files,
                                      IHygieneEventService activity,
                                      Logger logger)
@@ -61,6 +63,7 @@ namespace NzbDrone.Core.Hygiene
             _tracked = tracked;
             _config = config;
             _connectivity = connectivity;
+            _schedules = schedules;
             _files = files;
             _logger = logger;
             _activity = activity;

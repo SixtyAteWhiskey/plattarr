@@ -55,8 +55,9 @@ namespace NzbDrone.Core.Test.JobTests
             _upserted.Select(t => t.TypeName).Should().OnlyHaveUniqueItems();
         }
 
-        [Test]
-        public void should_use_configured_movie_interval_and_preserve_hourly_default()
+        [TestCase(2)]
+        [TestCase(10)]
+        public void should_use_configured_movie_interval_and_preserve_hourly_default(int minutes)
         {
             Subject.Handle(new ApplicationStartedEvent());
 
@@ -64,12 +65,12 @@ namespace NzbDrone.Core.Test.JobTests
                 .Interval.Should().Be(60);
 
             Mocker.GetMock<IConfigService>()
-                .SetupGet(x => x.ProactiveMovieSearchIntervalMinutes).Returns(10);
+                .SetupGet(x => x.ProactiveMovieSearchIntervalMinutes).Returns(minutes);
             _upserted.Clear();
             Subject.Handle(new ApplicationStartedEvent());
 
             _upserted.Single(t => t.TypeName == typeof(MissingMoviesSearchCommand).FullName)
-                .Interval.Should().Be(10);
+                .Interval.Should().Be(minutes);
         }
 
         [Test]

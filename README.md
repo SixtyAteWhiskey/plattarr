@@ -12,9 +12,9 @@ verification requirements. The `develop` image is a moving build; pin the image
 revision recorded in a reviewed release for production.
 
 Hygiene combines queue recovery, per-media content protection, search cycles,
-seeding retention, orphan quarantine, and activity reporting. See the
+seeding retention, orphan quarantine, custom job schedules, and activity reporting. See the
 [current capability comparison](docs/hygiene-parity-2026-11-23.md) for supported
-clients, safeguards, and scheduling differences before replacing an existing
+clients, safeguards, and integration boundaries before replacing an existing
 cleanup service.
 
 ## Run with Docker Compose

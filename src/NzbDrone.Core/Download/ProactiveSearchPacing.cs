@@ -13,7 +13,7 @@ namespace NzbDrone.Core.Download
 
         public static bool Valid(int intervalMinutes, int activeDownloadLimit, int recentGrabHours)
         {
-            return intervalMinutes >= 5 && intervalMinutes <= 1440 &&
+            return intervalMinutes >= 2 && intervalMinutes <= 1440 &&
                 activeDownloadLimit >= 0 && activeDownloadLimit <= 100 &&
                 recentGrabHours >= 0 && recentGrabHours <= 168;
         }

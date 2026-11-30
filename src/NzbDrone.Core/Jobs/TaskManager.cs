@@ -228,7 +228,7 @@ namespace NzbDrone.Core.Jobs
 
         private static int SearchInterval(int interval)
         {
-            return interval >= 5 && interval <= 1440 ? interval : 60;
+            return interval >= 2 && interval <= 1440 ? interval : 60;
         }
 
         private Dictionary<string, int> ConfiguredIntervals()

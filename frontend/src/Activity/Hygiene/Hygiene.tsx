@@ -24,6 +24,7 @@ import HygieneContent from './HygieneContent';
 import HygieneRules, { reasonOptions } from './HygieneRules';
 import HygieneRuleSummary from './HygieneRuleSummary';
 import HygieneSafety from './HygieneSafety';
+import HygieneSchedules from './HygieneSchedules';
 import useHygienePreview, { type HygieneAssessment } from './useHygienePreview';
 import styles from './Hygiene.css';
 
@@ -1076,6 +1077,7 @@ function Hygiene() {
                 </Surface>
 
                 <HygieneSafety />
+                <HygieneSchedules />
                 <HygieneRules assessments={data} onChanged={handleRefresh} />
                 <HygieneContent />
               </Stack>
