@@ -11,6 +11,28 @@ namespace NzbDrone.Core.Test.ParserTests
     [TestFixture]
     public class ParserFixture : CoreTest
     {
+        [TestCase("Sample | One | Two | Three | Four | Five | Edition 2026")]
+        [TestCase("Sample <One> ?Two? *Three* | Four | Five | Edition 2026")]
+        public void title_cleanup_must_not_use_offsets_from_a_different_string(string title)
+        {
+            var parsed = Movies.Parser.Parser.ParseMovieTitle(title);
+            parsed.Should().NotBeNull();
+            parsed.Year.Should().Be(2026);
+            parsed.PrimaryMovieTitle.Should().StartWith("Sample");
+            parsed.SimpleReleaseTitle.Should().Contain("2026");
+        }
+
+        [TestCase("www.Torrenting.com - Sample.Movie.2026.1080p.BluRay.x264-FIXTURE")]
+        [TestCase("Sample | One | Two | Three | Four | Five.2026.1080p.BluRay.x264-FIXTURE")]
+        public void title_cleanup_preserves_release_metadata_after_prefix_and_punctuation_changes(string title)
+        {
+            var parsed = Movies.Parser.Parser.ParseMovieTitle(title);
+            parsed.Should().NotBeNull();
+            parsed.Year.Should().Be(2026);
+            parsed.ReleaseGroup.Should().Be("FIXTURE");
+            parsed.SimpleReleaseTitle.Should().Contain("2026.1080p.BluRay.x264-FIXTURE");
+        }
+
         /*Fucked-up hall of shame,
          * WWE.Wrestlemania.27.PPV.HDTV.XviD-KYR
          * Unreported.World.Chinas.Lost.Sons.WS.PDTV.XviD-FTP
